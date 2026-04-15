@@ -3,6 +3,7 @@ package com.rentHub.booking.dto;
 import lombok.Builder;
 import lombok.Data;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
@@ -19,5 +20,6 @@ public class BookingResponse {
     private LocalDate moveInDate;
     private String message;
     private String status;
+    private BigDecimal totalAmount;
     private LocalDateTime createdAt;
 }

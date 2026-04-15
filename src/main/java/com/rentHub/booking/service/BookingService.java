@@ -106,8 +106,14 @@ public class BookingService {
             throw new BadRequestException("Cannot cancel an approved booking");
         }
 
+        // Reset property back to AVAILABLE so other students can book if cancelled
         booking.setStatus(Booking.BookingStatus.CANCELLED);
+        Property property = booking.getProperty();
+        property.setStatus(Property.PropertyStatus.AVAILABLE);
+        propertyRepository.save(property);
+
         return toResponse(bookingRepository.save(booking));
+
     }
 
     private BookingResponse toResponse(Booking b) {
@@ -121,6 +127,7 @@ public class BookingService {
                 .propertyAddress(b.getProperty().getAddress())
                 .moveInDate(b.getMoveInDate())
                 .message(b.getMessage())
+                .totalAmount(b.getTotalAmount())
                 .status(b.getStatus().name())
                 .createdAt(b.getCreatedAt())
                 .build();
