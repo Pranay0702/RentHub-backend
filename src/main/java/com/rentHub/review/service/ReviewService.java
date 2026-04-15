@@ -46,7 +46,7 @@ public class ReviewService {
         Review review = Review.builder()
                 .property(property).reviewer(user)
                 .rating(rating).comment(comment)
-                .isVerifiedStay(verifiedStay)
+                .verifiedStay(verifiedStay)
                 .build();
 
         return toResponse(reviewRepository.save(review));
@@ -69,7 +69,7 @@ public class ReviewService {
                 .reviewerName(r.getReviewer().getFullName())
                 .rating(r.getRating())
                 .comment(r.getComment())
-                .verifiedStay(verifiedStay)
+                .verifiedStay(r.isVerifiedStay())
                 .createdAt(r.getCreatedAt())
                 .build();
     }
