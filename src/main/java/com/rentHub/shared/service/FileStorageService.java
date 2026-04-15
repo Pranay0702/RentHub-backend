@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -16,6 +17,15 @@ public class FileStorageService {
 
     @Value("${app.upload.dir}")
     private String uploadDir;
+
+    // Whitelist only safe image types
+    private static final List<String> ALLOWED_TYPES = List.of(
+            "image/jpeg", "image/jpg", "image/png", "image/webp"
+    );
+
+    // Hard limit at 5MB regardless of application.
+    private static final long MAX_FILE_SIZE = 5 * 1024 * 1024L;
+
 
     public String storeFile(MultipartFile file) {
         validateFile(file);
@@ -45,10 +55,22 @@ public class FileStorageService {
     }
 
     private void validateFile(MultipartFile file) {
-        if (file.isEmpty()) throw new BadRequestException("File is empty");
+        if (file == null || file.isEmpty())
+            throw new BadRequestException("File is empty");
         String contentType = file.getContentType();
-        if (contentType == null || !contentType.startsWith("image/")) {
-            throw new BadRequestException("Only image files are allowed");
+        if (contentType == null || !ALLOWED_TYPES.contains(contentType.toLowerCase())) {
+            throw new BadRequestException("Only JPEG, PNG, and WebP images are allowed");
+        }
+
+        //Size check
+        if (file.getSize() > MAX_FILE_SIZE) {
+            throw new BadRequestException("File size must be under 5MB");
+        }
+
+        //Extension check
+        String ext = getExtension(file.getOriginalFilename()).toLowerCase();
+        if (!List.of("jpg", "jpeg", "png", "webp").contains(ext)) {
+            throw new BadRequestException("Invalid file extension");
         }
     }
 
