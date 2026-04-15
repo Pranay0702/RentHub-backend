@@ -2,7 +2,10 @@ package com.rentHub.booking.repository;
 
 import com.rentHub.booking.entity.Booking;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import jakarta.persistence.LockModeType;
 
 import java.util.List;
 
@@ -12,4 +15,7 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     List<Booking> findByPropertyLandlordIdOrderByCreatedAtDesc(Long landlordId);
     boolean existsByStudentIdAndPropertyIdAndStatusNot(Long studentId, Long propertyId,
                                                         Booking.BookingStatus status);
+
+    @Query("SELECT COUNT(b) > 0 FROM Booking b WHERE b.property.id = :propertyId AND b.status = 'APPROVED'")
+    boolean hasApprovedBooking(@Param("propertyId") Long propertyId);
 }

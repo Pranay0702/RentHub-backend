@@ -26,29 +26,55 @@ public class BookingService {
     private final UserRepository userRepository;
     private final PropertyRepository propertyRepository;
 
+    // Replace the existing createBooking method body with:
     @Transactional
     public BookingResponse createBooking(BookingRequest request, String studentEmail) {
         User student = userRepository.findByEmail(studentEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        Property property = propertyRepository.findById(request.getPropertyId())
+
+        // Lock the property row during this transaction
+        Property property = propertyRepository.findByIdWithLock(request.getPropertyId())
                 .orElseThrow(() -> new ResourceNotFoundException("Property not found"));
 
         if (property.getStatus() != Property.PropertyStatus.AVAILABLE) {
             throw new BadRequestException("Property is not available for booking");
         }
 
-        boolean alreadyBooked = bookingRepository.existsByStudentIdAndPropertyIdAndStatusNot(
-                student.getId(), property.getId(), Booking.BookingStatus.CANCELLED);
-        if (alreadyBooked) {
-            throw new BadRequestException("You already have a booking for this property");
+        if (bookingRepository.hasApprovedBooking(property.getId())) {
+            throw new BadRequestException("This property already has an active tenant");
         }
 
+        // Record total amount at time of booking
         Booking booking = Booking.builder()
-                .student(student)
-                .property(property)
+                .student(student).property(property)
                 .moveInDate(request.getMoveInDate())
                 .message(request.getMessage())
+                .totalAmount(property.getPricePerMonth())
                 .build();
+
+        return toResponse(bookingRepository.save(booking));
+    }
+
+    // Modify updateStatus to auto-update property + handle REJECTED reset:
+    @Transactional
+    public BookingResponse updateStatus(Long bookingId, String status, String landlordEmail) {
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
+
+        if (!booking.getProperty().getLandlord().getEmail().equals(landlordEmail))
+            throw new UnauthorizedException("Not your property");
+
+        Booking.BookingStatus newStatus = Booking.BookingStatus.valueOf(status.toUpperCase());
+        booking.setStatus(newStatus);
+
+        Property property = booking.getProperty();
+        if (newStatus == Booking.BookingStatus.APPROVED) {
+            property.setStatus(Property.PropertyStatus.RENTED);
+            propertyRepository.save(property);
+        } else if (newStatus == Booking.BookingStatus.REJECTED) {
+            property.setStatus(Property.PropertyStatus.AVAILABLE);
+            propertyRepository.save(property);
+        }
 
         return toResponse(bookingRepository.save(booking));
     }
@@ -65,32 +91,6 @@ public class BookingService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
         return bookingRepository.findByPropertyLandlordIdOrderByCreatedAtDesc(landlord.getId())
                 .stream().map(this::toResponse).collect(Collectors.toList());
-    }
-
-    @Transactional
-    public BookingResponse updateStatus(Long bookingId, String status, String landlordEmail) {
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
-
-        if (!booking.getProperty().getLandlord().getEmail().equals(landlordEmail)) {
-            throw new UnauthorizedException("Not your property");
-        }
-
-        Booking.BookingStatus newStatus;
-        try {
-            newStatus = Booking.BookingStatus.valueOf(status.toUpperCase());
-        } catch (IllegalArgumentException e) {
-            throw new BadRequestException("Invalid status: " + status);
-        }
-
-        booking.setStatus(newStatus);
-
-        if (newStatus == Booking.BookingStatus.APPROVED) {
-            booking.getProperty().setStatus(Property.PropertyStatus.RENTED);
-            propertyRepository.save(booking.getProperty());
-        }
-
-        return toResponse(bookingRepository.save(booking));
     }
 
     @Transactional
