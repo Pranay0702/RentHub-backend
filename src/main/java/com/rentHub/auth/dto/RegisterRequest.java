@@ -1,27 +1,22 @@
 package com.rentHub.auth.dto;
-
 import com.rentHub.auth.entity.User;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Size;
-import lombok.Data;
+import jakarta.validation.constraints.*;
+import lombok.*;
 
-@Data
+@Getter @Setter @NoArgsConstructor @AllArgsConstructor
 public class RegisterRequest {
-
     @NotBlank(message = "Full name is required")
+    @Size(min = 2, max = 100)
     private String fullName;
 
-    @Email(message = "Invalid email address")
-    @NotBlank(message = "Email is required")
+    @NotBlank @Email(message = "Invalid email format")
     private String email;
 
-    @NotBlank(message = "Password is required")
-    @Size(min = 6, message = "Password must be at least 6 characters")
+    @NotBlank @Size(min = 8, message = "Password must be at least 8 characters")
     private String password;
 
-    @NotBlank(message = "Phone is required")
+    @NotBlank @Pattern(regexp = "^[0-9]{10}$", message = "Phone must be 10 digits")
     private String phone;
 
-    private User.Role role = User.Role.STUDENT;
+    private User.Role role;
 }
