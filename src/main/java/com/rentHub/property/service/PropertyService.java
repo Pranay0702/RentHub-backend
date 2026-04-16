@@ -51,7 +51,7 @@ public class PropertyService {
         }
 
         Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
-        return propertyRepository.searchProperties(city, propertyType, minPrice, maxPrice, keyword, pageable)
+        return propertyRepository.searchProperties(city, type, minPrice, maxPrice, keyword, pageable)
                 .map(this::toResponse);
     }
 

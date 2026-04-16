@@ -17,26 +17,27 @@ import java.util.Optional;
 @Repository
 public interface PropertyRepository extends JpaRepository<Property, Long> {
 
-    @Query("""
-        SELECT p FROM Property p
-        WHERE p.active = true
-          AND p.status = 'AVAILABLE'
-          AND (:city IS NULL OR LOWER(p.city) LIKE LOWER(CONCAT('%', :city, '%')))
-          AND (:type IS NULL OR p.type = :type)
-          AND (:minPrice IS NULL OR p.pricePerMonth >= :minPrice)
-          AND (:maxPrice IS NULL OR p.pricePerMonth <= :maxPrice)
-          AND (:keyword IS NULL OR LOWER(p.title) LIKE LOWER(CONCAT('%', :keyword, '%'))
-               OR LOWER(p.address) LIKE LOWER(CONCAT('%', :keyword, '%')))
-        ORDER BY p.createdAt DESC
-        """)
+    @Query(value = """
+    SELECT * FROM properties p
+    WHERE p.active = true
+      AND p.status = 'AVAILABLE'
+      AND (CAST(:city AS TEXT) IS NULL OR LOWER(p.city) LIKE LOWER(CONCAT('%', :city, '%')))
+      AND (CAST(:type AS TEXT) IS NULL OR p.type = CAST(:type AS TEXT))
+      AND (CAST(:minPrice AS NUMERIC) IS NULL OR p.price_per_month >= CAST(:minPrice AS NUMERIC))
+      AND (CAST(:maxPrice AS NUMERIC) IS NULL OR p.price_per_month <= CAST(:maxPrice AS NUMERIC))
+      AND (CAST(:keyword AS TEXT) IS NULL OR LOWER(p.title) LIKE LOWER(CONCAT('%', :keyword, '%'))
+           OR LOWER(p.address) LIKE LOWER(CONCAT('%', :keyword, '%')))
+    ORDER BY p.created_at DESC
+    """, nativeQuery = true)
     Page<Property> searchProperties(
             @Param("city") String city,
-            @Param("type") Property.PropertyType type,
+            @Param("type") String type,
             @Param("minPrice") BigDecimal minPrice,
             @Param("maxPrice") BigDecimal maxPrice,
             @Param("keyword") String keyword,
             Pageable pageable
     );
+
 
     List<Property> findByLandlordIdAndActiveTrue(Long landlordId);
 
