@@ -12,6 +12,7 @@ import com.rentHub.property.repository.PropertyRepository;
 import com.rentHub.shared.exception.BadRequestException;
 import com.rentHub.shared.exception.ResourceNotFoundException;
 import com.rentHub.shared.exception.UnauthorizedException;
+import com.rentHub.shared.service.EmailService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +28,7 @@ public class BookingService {
     private final UserRepository userRepository;
     private final PropertyRepository propertyRepository;
     private final NotificationService notificationService;
+    private final EmailService emailService;
 
     @Transactional
     public BookingResponse createBooking(BookingRequest request, String studentEmail) {
@@ -85,6 +87,11 @@ public class BookingService {
             propertyRepository.save(property);
             notificationService.notifyBookingApproved(
                     booking.getStudent(), property.getTitle(), booking.getId());
+            emailService.sendBookingConfirmation(
+                    booking.getStudent().getEmail(),
+                    booking.getStudent().getFullName(),
+                    property.getTitle()
+            );
         } else if (newStatus == Booking.BookingStatus.REJECTED) {
             property.setStatus(Property.PropertyStatus.AVAILABLE);
             propertyRepository.save(property);

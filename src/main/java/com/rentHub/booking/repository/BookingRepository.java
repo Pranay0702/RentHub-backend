@@ -15,7 +15,10 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
     List<Booking> findByPropertyLandlordIdOrderByCreatedAtDesc(Long landlordId);
     boolean existsByStudentIdAndPropertyIdAndStatusNot(Long studentId, Long propertyId,
                                                         Booking.BookingStatus status);
+    boolean existsByStudentIdAndPropertyId(Long studentId, Long propertyId);
+
 
     @Query("SELECT COUNT(b) > 0 FROM Booking b WHERE b.property.id = :propertyId AND b.status = 'APPROVED'")
     boolean hasApprovedBooking(@Param("propertyId") Long propertyId);
+
 }

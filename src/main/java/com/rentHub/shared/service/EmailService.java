@@ -29,4 +29,12 @@ public class EmailService {
         );
         mailSender.send(message);
     }
+
+    public void sendBookingConfirmation(String to, String studentName, String propertyTitle) {
+        SimpleMailMessage message = new SimpleMailMessage();
+        message.setTo(to);
+        message.setSubject("Booking Approved — " + propertyTitle);
+        message.setText("Dear " + studentName + ",\n\nYour lease request for \"" + propertyTitle + "\" has been approved!\n\nPlease log in to RentHub to view your booking details.\n\nWelcome home!\nThe RentHub Team");
+        mailSender.send(message);
+    }
 }
