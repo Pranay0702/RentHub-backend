@@ -45,6 +45,11 @@ public class BookingService {
             throw new BadRequestException("This property already has an active tenant");
         }
 
+        if (bookingRepository.existsByStudentIdAndPropertyIdAndStatusNot(
+                student.getId(), property.getId(), Booking.BookingStatus.CANCELLED)) {
+            throw new BadRequestException("You have already requested this property");
+        }
+
         Booking booking = Booking.builder()
                 .student(student).property(property)
                 .moveInDate(request.getMoveInDate())
