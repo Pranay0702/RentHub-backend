@@ -9,6 +9,7 @@ import com.rentHub.messaging.repository.MessageRepository;
 import com.rentHub.property.entity.Property;
 import com.rentHub.property.repository.PropertyRepository;
 import com.rentHub.shared.exception.ResourceNotFoundException;
+import com.rentHub.notification.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,6 +24,9 @@ public class MessageService {
     private final MessageRepository messageRepository;
     private final UserRepository userRepository;
     private final PropertyRepository propertyRepository;
+    private final NotificationService notificationService;
+
+    private static final int MAX_INITIAL_MESSAGES = 2;
 
     @Transactional
     public MessageResponse sendMessage(SendMessageRequest request, String senderEmail) {
@@ -32,6 +36,27 @@ public class MessageService {
                 .orElseThrow(() -> new ResourceNotFoundException("Receiver not found"));
         Property property = propertyRepository.findById(request.getPropertyId())
                 .orElseThrow(() -> new ResourceNotFoundException("Property not found"));
+
+        // Enforce 2-message cap: if the receiver (landlord) has never replied, cap at 2 messages
+        long landlordReplies = messageRepository.countLandlordReplies(
+                property.getId(), receiver.getId(), sender.getId());
+
+        if (landlordReplies == 0) {
+            long studentSentCount = messageRepository
+                    .countBySenderIdAndReceiverIdAndPropertyId(sender.getId(), receiver.getId(), property.getId());
+            if (studentSentCount >= MAX_INITIAL_MESSAGES) {
+                throw new com.rentHub.shared.exception.BadRequestException(
+                        "You can send a maximum of " + MAX_INITIAL_MESSAGES +
+                        " messages before the landlord responds.");
+            }
+        }
+
+        // On first message, notify the landlord
+        long totalPriorMessages = messageRepository
+                .countBySenderIdAndReceiverIdAndPropertyId(sender.getId(), receiver.getId(), property.getId());
+        if (totalPriorMessages == 0) {
+            notificationService.notifyNewMessage(receiver, sender.getFullName(), property.getTitle());
+        }
 
         Message message = Message.builder()
                 .sender(sender)
@@ -43,6 +68,7 @@ public class MessageService {
         return toResponse(messageRepository.save(message));
     }
 
+    @Transactional(readOnly = true)
     public List<MessageResponse> getConversation(Long propertyId, Long otherUserId,
                                                    String currentUserEmail) {
         User currentUser = userRepository.findByEmail(currentUserEmail)
@@ -52,7 +78,7 @@ public class MessageService {
                 .stream().map(this::toResponse).collect(Collectors.toList());
     }
 
-    @Transactional
+    @Transactional(readOnly = true)
     public List<MessageResponse> getMyMessages(String email) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
