@@ -50,6 +50,7 @@ public class FavoriteService {
         return favoriteRepository.existsByUserIdAndPropertyId(user.getId(), propertyId);
     }
 
+    @Transactional(readOnly = true)
     public List<FavoriteResponse> getMyFavorites(String email) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
