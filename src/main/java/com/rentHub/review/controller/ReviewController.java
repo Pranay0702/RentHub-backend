@@ -15,15 +15,19 @@ import java.util.Map;
 public class ReviewController {
     private final ReviewService reviewService;
 
-    @PostMapping("/property/{propertyId}")
-    public ResponseEntity<?> addReview(@PathVariable Long propertyId,
-                                       @RequestParam Integer rating,
-                                       @RequestParam(required = false) String comment,
-                                       @AuthenticationPrincipal UserDetails userDetails) {
+    // POST /api/reviews  — JSON body: { propertyId, rating, comment }
+    @PostMapping
+    public ResponseEntity<?> addReview(
+            @RequestBody Map<String, Object> body,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        Long propertyId = Long.valueOf(body.get("propertyId").toString());
+        Integer rating  = Integer.valueOf(body.get("rating").toString());
+        String comment  = body.containsKey("comment") ? body.get("comment").toString() : "";
         var review = reviewService.addReview(propertyId, rating, comment, userDetails.getUsername());
         return ResponseEntity.ok(ApiResponse.success("Review submitted", review));
     }
 
+    // GET /api/reviews/property/{propertyId}
     @GetMapping("/property/{propertyId}")
     public ResponseEntity<?> getReviews(@PathVariable Long propertyId) {
         var reviews = reviewService.getPropertyReviews(propertyId);
@@ -32,3 +36,4 @@ public class ReviewController {
                 Map.of("reviews", reviews, "averageRating", avg != null ? avg : 0)));
     }
 }
+
