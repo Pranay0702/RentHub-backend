@@ -24,8 +24,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private Bucket createNewBucket() {
         // 10 tokens, refills 10 per minute
         Bandwidth limit = Bandwidth.builder()
-                .capacity(10)
-                .refillGreedy(10, Duration.ofMinutes(1))
+                .capacity(20)
+                .refillGreedy(20, Duration.ofMinutes(1))
                 .build();
         return Bucket.builder().addLimit(limit).build();
     }
