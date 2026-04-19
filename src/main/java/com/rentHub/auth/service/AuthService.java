@@ -59,6 +59,9 @@ public class AuthService {
                 .email(user.getEmail())
                 .fullName(user.getFullName())
                 .role(user.getRole().name())
+                .phone(user.getPhone())
+                .profileImage(user.getProfileImage())
+                .bannerImage(user.getBannerImage())
                 .build();
     }
 
@@ -79,6 +82,9 @@ public class AuthService {
                 .email(user.getEmail())
                 .fullName(user.getFullName())
                 .role(user.getRole().name())
+                .phone(user.getPhone())
+                .profileImage(user.getProfileImage())
+                .bannerImage(user.getBannerImage())
                 .build();
     }
 
