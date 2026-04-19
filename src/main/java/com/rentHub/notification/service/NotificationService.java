@@ -52,6 +52,12 @@ public class NotificationService {
                 "BOOKING_CANCELLED", bookingId);
     }
 
+    public void notifyNewMessage(User landlord, String studentName, String propertyTitle) {
+        notify(landlord, "New Message",
+                studentName + " sent you a message about \"" + propertyTitle + "\"",
+                "NEW_MESSAGE", null);
+    }
+
     // Fetch
     public List<NotificationResponse> getMyNotifications(String email) {
         User user = userRepository.findByEmail(email)
