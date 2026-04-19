@@ -33,4 +33,18 @@ public interface MessageRepository extends JpaRepository<Message, Long> {
     List<Message> findAllForUser(@Param("userId") Long userId);
 
     long countByReceiverIdAndIsReadFalse(Long receiverId);
+
+    // Count messages sent by one user to another about a specific property
+    long countBySenderIdAndReceiverIdAndPropertyId(Long senderId, Long receiverId, Long propertyId);
+
+    // Check if landlord has ever replied in this conversation (property + two users)
+    @Query("""
+        SELECT COUNT(m) FROM Message m
+        WHERE m.property.id = :propertyId
+          AND m.sender.id = :landlordId
+          AND m.receiver.id = :studentId
+        """)
+    long countLandlordReplies(@Param("propertyId") Long propertyId,
+                              @Param("landlordId") Long landlordId,
+                              @Param("studentId") Long studentId);
 }
