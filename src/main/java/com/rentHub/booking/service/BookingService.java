@@ -107,6 +107,7 @@ public class BookingService {
         return toResponse(bookingRepository.save(booking));
     }
 
+    @Transactional(readOnly = true)
     public List<BookingResponse> getMyBookings(String studentEmail) {
         User student = userRepository.findByEmail(studentEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
@@ -114,6 +115,7 @@ public class BookingService {
                 .stream().map(this::toResponse).collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<BookingResponse> getBookingsForLandlord(String landlordEmail) {
         User landlord = userRepository.findByEmail(landlordEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
