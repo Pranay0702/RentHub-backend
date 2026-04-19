@@ -39,7 +39,7 @@ class AuthServiceTest {
     @Test
     void register_withDuplicateEmail_throwsBadRequestException() {
         RegisterRequest req = new RegisterRequest();
-        req.setEmail("test@test.com");
+        req.setEmail("apple@gmail.com");
         req.setFullName("Test User");
         req.setPassword("password123");
         req.setPhone("0000000000");
