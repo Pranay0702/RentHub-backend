@@ -13,6 +13,8 @@ import com.rentHub.shared.exception.ResourceNotFoundException;
 import com.rentHub.shared.exception.UnauthorizedException;
 import com.rentHub.shared.service.FileStorageService;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -31,12 +33,15 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class PropertyService {
 
+    private static final Logger log = LoggerFactory.getLogger(PropertyService.class);
+
     private final PropertyRepository propertyRepository;
     private final PropertyImageRepository imageRepository;
     private final UserRepository userRepository;
     private final FileStorageService fileStorageService;
 
     // ---- Public: Search ----
+    @Transactional(readOnly = true)
     public Page<PropertyResponse> searchProperties(
             String city, String type, BigDecimal minPrice,
             BigDecimal maxPrice, String keyword, int page, int size) {
@@ -48,14 +53,21 @@ public class PropertyService {
             } catch (IllegalArgumentException e) {
                 throw new BadRequestException("Invalid property type: " + type);
             }
+            log.debug("Property search: city={}, type={}, minPrice={}, maxPrice={}, keyword={}",
+                    city, type, minPrice, maxPrice, keyword);
         }
 
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
-        return propertyRepository.searchProperties(city, type, minPrice, maxPrice, keyword, pageable)
+//        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
+        Pageable pageable = PageRequest.of(page, size);
+        return propertyRepository.searchProperties(
+                        city,
+                        propertyType != null ? propertyType.name() : null,  // ← was: type
+                        minPrice, maxPrice, keyword, pageable)
                 .map(this::toResponse);
     }
 
     // ---- Public: Get by ID ----
+    @Transactional(readOnly = true)
     public PropertyResponse getById(Long id) {
         Property property = propertyRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Property not found"));
@@ -84,7 +96,7 @@ public class PropertyService {
                 .amenities(request.getAmenities())
                 .landlord(landlord)
                 .build();
-
+        log.info("Property created: id={}, landlord={}", property.getId(), landlordEmail);
         return toResponse(propertyRepository.save(property));
     }
 
@@ -106,6 +118,7 @@ public class PropertyService {
         property.setBathrooms(request.getBathrooms());
         property.setAreaSqFt(request.getAreaSqFt());
         property.setAmenities(request.getAmenities());
+        log.info("Property updated: id={}, landlord={}", id, landlordEmail);
 
         return toResponse(propertyRepository.save(property));
     }
@@ -116,6 +129,7 @@ public class PropertyService {
         Property property = getPropertyOwnedBy(id, landlordEmail);
         property.setActive(false);
         propertyRepository.save(property);
+        log.info("Property soft-deleted: id={}, landlord={}", id, landlordEmail);
     }
 
     // ---- Landlord: Upload images ----
@@ -140,6 +154,7 @@ public class PropertyService {
     }
 
     // ---- Landlord: My listings ----
+    @Transactional(readOnly = true)
     public List<PropertyResponse> getMyListings(String landlordEmail) {
         User landlord = userRepository.findByEmail(landlordEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
@@ -154,6 +169,7 @@ public class PropertyService {
         if (!property.getLandlord().getEmail().equals(email)) {
             throw new UnauthorizedException("You do not own this property");
         }
+        log.warn("Unauthorized property access attempt: propertyId={}, requestedBy={}", id, email);
         return property;
     }
 
