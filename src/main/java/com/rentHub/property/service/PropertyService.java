@@ -154,6 +154,7 @@ public class PropertyService {
     }
 
     // ---- Landlord: My listings ----
+    @Transactional(readOnly = true)
     public List<PropertyResponse> getMyListings(String landlordEmail) {
         User landlord = userRepository.findByEmail(landlordEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
