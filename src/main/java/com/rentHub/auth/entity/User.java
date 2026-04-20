@@ -46,6 +46,12 @@ public class User {
     @Column(name = "reset_token_expiry")
     private LocalDateTime resetTokenExpiry;
 
+    @Column(name = "profile_image", length = 500)
+    private String profileImage;
+
+    @Column(name = "banner_image", length = 500)
+    private String bannerImage;
+
     @CreationTimestamp
     private LocalDateTime createdAt;
 
