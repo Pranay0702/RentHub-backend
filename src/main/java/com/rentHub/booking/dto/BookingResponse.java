@@ -17,6 +17,8 @@ public class BookingResponse {
     private Long propertyId;
     private String propertyTitle;
     private String propertyAddress;
+    private String propertyImage;
+    private String studentImage;
     private LocalDate moveInDate;
     private String message;
     private String status;

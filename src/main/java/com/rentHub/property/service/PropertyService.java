@@ -153,6 +153,18 @@ public class PropertyService {
         return toResponse(propertyRepository.save(property));
     }
 
+    @Transactional
+    public void deleteImage(Long propertyId, Long imageId, String landlordEmail) {
+        Property property = getPropertyOwnedBy(propertyId, landlordEmail);
+        PropertyImage image = imageRepository.findById(imageId)
+                .orElseThrow(() -> new ResourceNotFoundException("Image not found"));
+        if (!image.getProperty().getId().equals(propertyId)) {
+            throw new BadRequestException("Image does not belong to this property");
+        }
+        property.getImages().remove(image);
+        imageRepository.delete(image);
+    }
+
     // ---- Landlord: My listings ----
     @Transactional(readOnly = true)
     public List<PropertyResponse> getMyListings(String landlordEmail) {

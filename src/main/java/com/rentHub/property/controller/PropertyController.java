@@ -55,19 +55,21 @@ public class PropertyController {
                 propertyService.getMyListings(userDetails.getUsername())));
     }
 
-    @PostMapping("/api/landlord/properties")
+    @PostMapping(value = "/api/landlord/properties",
+        consumes = {MediaType.MULTIPART_FORM_DATA_VALUE, MediaType.APPLICATION_JSON_VALUE})
     public ResponseEntity<ApiResponse<PropertyResponse>> createProperty(
-            @Valid @RequestBody PropertyRequest request,
+            @Valid @ModelAttribute PropertyRequest request,
             @AuthenticationPrincipal UserDetails userDetails) {
         PropertyResponse created = propertyService.create(request, userDetails.getUsername());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.success("Property created successfully", created));
     }
 
-    @PutMapping("/api/landlord/properties/{id}")
+    @PutMapping(value = "/api/landlord/properties/{id}",
+            consumes = {MediaType.MULTIPART_FORM_DATA_VALUE, MediaType.APPLICATION_JSON_VALUE})
     public ResponseEntity<ApiResponse<PropertyResponse>> updateProperty(
             @PathVariable Long id,
-            @Valid @RequestBody PropertyRequest request,
+            @Valid @ModelAttribute PropertyRequest request,
             @AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(ApiResponse.success("Property updated",
                 propertyService.update(id, request, userDetails.getUsername())));
@@ -90,5 +92,14 @@ public class PropertyController {
             @AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(ApiResponse.success("Images uploaded",
                 propertyService.uploadImages(id, files, is360, userDetails.getUsername())));
+    }
+
+    @DeleteMapping("/api/landlord/properties/{id}/images/{imageId}")
+    public ResponseEntity<ApiResponse<Void>> deleteImage(
+            @PathVariable Long id,
+            @PathVariable Long imageId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        propertyService.deleteImage(id, imageId, userDetails.getUsername());
+        return ResponseEntity.ok(ApiResponse.success("Image deleted", null));
     }
 }

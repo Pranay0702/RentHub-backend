@@ -36,14 +36,15 @@ public class UserController {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
-        Map<String, Object> profile = Map.of(
-                "id",        user.getId(),
-                "fullName",  user.getFullName(),
-                "role",      user.getRole().name(),
-                "phone",     user.getPhone() != null ? user.getPhone() : "",
-                "verified",  user.isVerified(),
-                "createdAt", user.getCreatedAt() != null ? user.getCreatedAt().toString() : ""
-        );
+        Map<String, Object> profile = new java.util.HashMap<>();
+        profile.put("id", user.getId());
+        profile.put("fullName", user.getFullName());
+        profile.put("role", user.getRole().name());
+        profile.put("phone", user.getPhone() != null ? user.getPhone() : "");
+        profile.put("verified", user.isVerified());
+        profile.put("createdAt", user.getCreatedAt() != null ? user.getCreatedAt().toString() : "");
+        profile.put("profileImage", user.getProfileImage());
+        profile.put("bannerImage", user.getBannerImage());
 
         return ResponseEntity.ok(ApiResponse.success(profile));
     }
