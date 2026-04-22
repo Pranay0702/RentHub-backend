@@ -24,11 +24,13 @@ public class FileStorageService {
     );
 
     // Hard limit at 5MB regardless of application.
-    private static final long MAX_FILE_SIZE = 5 * 1024 * 1024L;
+//    private static final long MAX_FILE_SIZE = 5 * 1024 * 1024L;
+    private static final long MAX_FILE_SIZE = 5 * 1024 * 1024L;       // 5MB for regular images
+    private static final long MAX_FILE_SIZE_360 = 30 * 1024 * 1024L;  // 30MB for 360 images
 
 
-    public String storeFile(MultipartFile file) {
-        validateFile(file);
+    public String storeFile(MultipartFile file, boolean is360) {
+        validateFile(file, is360);
         try {
             Path uploadPath = Paths.get(uploadDir).toAbsolutePath().normalize();
             Files.createDirectories(uploadPath);
@@ -54,7 +56,7 @@ public class FileStorageService {
         }
     }
 
-    private void validateFile(MultipartFile file) {
+    private void validateFile(MultipartFile file, boolean is360) {
         if (file == null || file.isEmpty())
             throw new BadRequestException("File is empty");
         String contentType = file.getContentType();
@@ -63,9 +65,9 @@ public class FileStorageService {
         }
 
         //Size check
-        if (file.getSize() > MAX_FILE_SIZE) {
-            throw new BadRequestException("File size must be under 5MB");
-        }
+        long maxSize = is360 ? MAX_FILE_SIZE_360 : MAX_FILE_SIZE;
+        if (file.getSize() > maxSize)
+            throw new BadRequestException("File size must be under " + (maxSize / 1024 / 1024) + "MB");
 
         //Extension check
         String ext = getExtension(file.getOriginalFilename()).toLowerCase();

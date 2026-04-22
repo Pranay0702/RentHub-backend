@@ -13,6 +13,7 @@ import java.util.List;
 public interface BookingRepository extends JpaRepository<Booking, Long> {
     List<Booking> findByStudentIdOrderByCreatedAtDesc(Long studentId);
     List<Booking> findByPropertyLandlordIdOrderByCreatedAtDesc(Long landlordId);
+    List<Booking> findByPropertyIdAndStatus(Long propertyId, Booking.BookingStatus status);
     boolean existsByStudentIdAndPropertyIdAndStatusNot(Long studentId, Long propertyId,
                                                         Booking.BookingStatus status);
     boolean existsByStudentIdAndPropertyId(Long studentId, Long propertyId);

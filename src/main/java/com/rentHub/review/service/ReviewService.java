@@ -30,8 +30,8 @@ public class ReviewService {
         var property = propertyRepository.findById(propertyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Property not found"));
 
-        if (reviewRepository.existsByPropertyIdAndReviewerId(propertyId, user.getId()))
-            throw new BadRequestException("You have already reviewed this property");
+        if (rating < 1 || rating > 5)
+            throw new BadRequestException("Rating must be between 1 and 5");
 
         // Check if student stayed here (has an APPROVED booking for this property)
         boolean verifiedStay = bookingRepository
@@ -40,8 +40,8 @@ public class ReviewService {
                 .anyMatch(b -> b.getProperty().getId().equals(propertyId)
                         && b.getStatus() == Booking.BookingStatus.APPROVED);
 
-        if (rating < 1 || rating > 5)
-            throw new BadRequestException("Rating must be between 1 and 5");
+        if (reviewRepository.existsByPropertyIdAndReviewerId(propertyId, user.getId()))
+            throw new BadRequestException("You have already reviewed this property");
 
         Review review = Review.builder()
                 .property(property).reviewer(user)
