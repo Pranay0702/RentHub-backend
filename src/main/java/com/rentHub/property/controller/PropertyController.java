@@ -65,11 +65,10 @@ public class PropertyController {
                 .body(ApiResponse.success("Property created successfully", created));
     }
 
-    @PutMapping(value = "/api/landlord/properties/{id}",
-            consumes = {MediaType.MULTIPART_FORM_DATA_VALUE, MediaType.APPLICATION_JSON_VALUE})
+    @PutMapping("/api/landlord/properties/{id}")
     public ResponseEntity<ApiResponse<PropertyResponse>> updateProperty(
             @PathVariable Long id,
-            @Valid @ModelAttribute PropertyRequest request,
+            @Valid @RequestBody PropertyRequest request,
             @AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(ApiResponse.success("Property updated",
                 propertyService.update(id, request, userDetails.getUsername())));

@@ -139,7 +139,7 @@ public class PropertyService {
         Property property = getPropertyOwnedBy(propertyId, landlordEmail);
 
         for (MultipartFile file : files) {
-            String url = fileStorageService.storeFile(file);
+            String url = fileStorageService.storeFile(file, is360);
             boolean isPrimary = property.getImages().isEmpty();
             PropertyImage image = PropertyImage.builder()
                     .property(property)
@@ -179,9 +179,9 @@ public class PropertyService {
         Property property = propertyRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Property not found"));
         if (!property.getLandlord().getEmail().equals(email)) {
+            log.warn("Unauthorized property access attempt: propertyId={}, requestedBy={}", id, email);
             throw new UnauthorizedException("You do not own this property");
         }
-        log.warn("Unauthorized property access attempt: propertyId={}, requestedBy={}", id, email);
         return property;
     }
 

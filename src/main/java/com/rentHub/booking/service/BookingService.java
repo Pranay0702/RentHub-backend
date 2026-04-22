@@ -123,30 +123,60 @@ public class BookingService {
                 .stream().map(this::toResponse).collect(Collectors.toList());
     }
 
-    @Transactional
-    public BookingResponse cancelBooking(Long bookingId, String studentEmail) {
-        Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
+//    @Transactional
+//    public BookingResponse cancelBooking(Long bookingId, String studentEmail) {
+//        Booking booking = bookingRepository.findById(bookingId)
+//                .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
+//
+//        if (!booking.getStudent().getEmail().equals(studentEmail))
+//            throw new UnauthorizedException("Not your booking");
+//
+//        if (booking.getStatus() == Booking.BookingStatus.APPROVED)
+//            throw new BadRequestException("Cannot cancel an approved booking. Contact your landlord.");
+//
+//        booking.setStatus(Booking.BookingStatus.CANCELLED);
+//        if (booking.getStatus() == Booking.BookingStatus.APPROVED) {
+//            Property property = booking.getProperty();
+//            property.setStatus(Property.PropertyStatus.AVAILABLE);
+//            propertyRepository.save(property);
+//        }
+////        Property property = booking.getProperty();
+////        property.setStatus(Property.PropertyStatus.AVAILABLE);
+////        propertyRepository.save(property);
+//
+//        notificationService.notifyBookingCancelled(
+//                property.getLandlord(),
+//                booking.getStudent().getFullName(),
+//                property.getTitle(),
+//                booking.getId());
+//        return toResponse(bookingRepository.save(booking));
+//
+//    }
 
-        if (!booking.getStudent().getEmail().equals(studentEmail))
-            throw new UnauthorizedException("Not your booking");
+@Transactional
+public BookingResponse cancelBooking(Long bookingId, String studentEmail) {
+    Booking booking = bookingRepository.findById(bookingId)
+            .orElseThrow(() -> new ResourceNotFoundException("Booking not found"));
 
-        if (booking.getStatus() == Booking.BookingStatus.APPROVED)
-            throw new BadRequestException("Cannot cancel an approved booking. Contact your landlord.");
+    if (!booking.getStudent().getEmail().equals(studentEmail))
+        throw new UnauthorizedException("Not your booking");
 
-        booking.setStatus(Booking.BookingStatus.CANCELLED);
-        Property property = booking.getProperty();
-        property.setStatus(Property.PropertyStatus.AVAILABLE);
-        propertyRepository.save(property);
+    if (booking.getStatus() == Booking.BookingStatus.APPROVED)
+        throw new BadRequestException("Cannot cancel an approved booking. Contact your landlord.");
 
-        notificationService.notifyBookingCancelled(
-                property.getLandlord(),
-                booking.getStudent().getFullName(),
-                property.getTitle(),
-                booking.getId());
-        return toResponse(bookingRepository.save(booking));
+    // Capture property reference before any status changes
+    Property property = booking.getProperty();
 
-    }
+    booking.setStatus(Booking.BookingStatus.CANCELLED);
+
+    notificationService.notifyBookingCancelled(
+            property.getLandlord(),
+            booking.getStudent().getFullName(),
+            property.getTitle(),
+            booking.getId());
+
+    return toResponse(bookingRepository.save(booking));
+}
 
     private BookingResponse toResponse(Booking b) {
         return BookingResponse.builder()

@@ -122,7 +122,7 @@ public class UserController {
         // Delete old image if present
         if (user.getProfileImage() != null) fileStorageService.deleteFile(user.getProfileImage());
 
-        String url = fileStorageService.storeFile(file);
+        String url = fileStorageService.storeFile(file, false);
         user.setProfileImage(url);
         userRepository.save(user);
 
@@ -143,7 +143,7 @@ public class UserController {
 
         if (user.getBannerImage() != null) fileStorageService.deleteFile(user.getBannerImage());
 
-        String url = fileStorageService.storeFile(file);
+        String url = fileStorageService.storeFile(file, false);
         user.setBannerImage(url);
         userRepository.save(user);
 
