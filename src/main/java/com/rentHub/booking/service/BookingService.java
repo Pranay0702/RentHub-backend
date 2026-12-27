@@ -64,7 +64,7 @@ public class BookingService {
 
     @Transactional
     public BookingResponse createBooking(BookingRequest request, String studentEmail) {
-        User student = getUser(studentEmail);
+        User student = userRepository.getByEmail(studentEmail);
         if (student.getRole() != User.Role.STUDENT) {
             throw new UnauthorizedException("Only students can request a booking");
         }
@@ -182,13 +182,13 @@ public class BookingService {
 
     @Transactional(readOnly = true)
     public List<BookingResponse> getMyBookings(String studentEmail) {
-        return bookingRepository.findByStudent_IdOrderByCreatedAtDesc(getUser(studentEmail).getId())
+        return bookingRepository.findByStudent_IdOrderByCreatedAtDesc(userRepository.getByEmail(studentEmail).getId())
                 .stream().map(this::toResponse).toList();
     }
 
     @Transactional(readOnly = true)
     public List<BookingResponse> getBookingsForLandlord(String landlordEmail) {
-        return bookingRepository.findByProperty_Landlord_IdOrderByCreatedAtDesc(getUser(landlordEmail).getId())
+        return bookingRepository.findByProperty_Landlord_IdOrderByCreatedAtDesc(userRepository.getByEmail(landlordEmail).getId())
                 .stream().map(this::toResponse).toList();
     }
 
@@ -261,11 +261,6 @@ public class BookingService {
         return room != null && room.getRentAmount() != null ? room.getRentAmount() : property.getRentAmount();
     }
 
-    private User getUser(String email) {
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-    }
-
     private Property lockProperty(UUID id) {
         return propertyRepository.findByIdWithLock(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Property not found"));
@@ -299,14 +294,12 @@ public class BookingService {
                 .studentPhone(b.getStudent().getPhone())
                 .studentImage(b.getStudent().getProfileImage())
                 .studentVerified(b.getStudent().isVerified())
-                .bookingStatus(b.getBookingStatus().name())
                 .status(b.getBookingStatus().name())
                 .moveInDate(b.getMoveInDate())
                 .leaseEndDate(b.getLeaseEndDate())
                 .durationMonths(b.getDurationMonths())
                 .activeNotice(tenancyNoticeService.findActiveNotice(b.getId()))
                 .bookingAmount(b.getBookingAmount())
-                .totalAmount(b.getBookingAmount())
                 .paidMonths(rentSchedule.paidMonths(b))
                 .nextPaymentMonth(due == null ? null : due.month())
                 .nextPaymentDue(due == null ? null : due.date())

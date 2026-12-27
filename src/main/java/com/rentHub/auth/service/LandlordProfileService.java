@@ -8,7 +8,6 @@ import com.rentHub.auth.repository.LandlordProfileRepository;
 import com.rentHub.auth.repository.UserRepository;
 import com.rentHub.property.repository.PropertyRepository;
 import com.rentHub.review.repository.ReviewRepository;
-import com.rentHub.shared.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,25 +27,20 @@ public class LandlordProfileService {
 
     @Transactional(readOnly = true)
     public LandlordProfileResponse getMyProfile(String email) {
-        User user = getUser(email);
+        User user = userRepository.getByEmail(email);
         return toResponse(landlordProfileRepository.findByUser_Id(user.getId())
                 .orElseGet(() -> LandlordProfile.builder().user(user).build()), user);
     }
 
     @Transactional
     public LandlordProfileResponse updateMyProfile(String email, LandlordProfileUpdateRequest request) {
-        User user = getUser(email);
+        User user = userRepository.getByEmail(email);
         LandlordProfile profile = landlordProfileRepository.findByUser_Id(user.getId())
                 .orElseGet(() -> LandlordProfile.builder().user(user).build());
         if (request.getBusinessName() != null) profile.setBusinessName(request.getBusinessName().trim());
         if (request.getAddress() != null) profile.setAddress(request.getAddress().trim());
         if (request.getCitizenshipNumber() != null) profile.setCitizenshipNumber(request.getCitizenshipNumber().trim());
         return toResponse(landlordProfileRepository.save(profile), user);
-    }
-
-    private User getUser(String email) {
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
     }
 
     private LandlordProfileResponse toResponse(LandlordProfile profile, User user) {

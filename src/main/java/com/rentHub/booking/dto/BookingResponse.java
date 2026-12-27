@@ -25,14 +25,12 @@ public class BookingResponse {
     private String studentPhone;
     private String studentImage;
     private boolean studentVerified;
-    private String bookingStatus;
     private String status;
     private LocalDate moveInDate;
     private LocalDate leaseEndDate;
     private Integer durationMonths;
     private TenancyNoticeResponse activeNotice;
     private BigDecimal bookingAmount;
-    private BigDecimal totalAmount;
     private int paidMonths;
     /** The month to pay next and its due date, or null when nothing is owed. */
     private Integer nextPaymentMonth;

@@ -31,8 +31,7 @@ public class ReviewService {
     public ReviewResponse addReview(UUID propertyId, int rating, String comment, String email) {
         if (rating < 1 || rating > 5) throw new BadRequestException("Rating must be between 1 and 5");
 
-        User reviewer = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        User reviewer = userRepository.getByEmail(email);
         var property = propertyRepository.findById(propertyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Property not found"));
 

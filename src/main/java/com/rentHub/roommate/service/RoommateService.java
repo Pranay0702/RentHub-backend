@@ -10,7 +10,6 @@ import com.rentHub.roommate.dto.RoommateProfileResponse;
 import com.rentHub.roommate.entity.RoommateProfile;
 import com.rentHub.roommate.repository.RoommateProfileRepository;
 import com.rentHub.shared.exception.BadRequestException;
-import com.rentHub.shared.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,7 +35,7 @@ public class RoommateService {
                 && request.getBudgetMin().compareTo(request.getBudgetMax()) > 0) {
             throw new BadRequestException("Minimum budget cannot be higher than the maximum");
         }
-        User user = getUser(email);
+        User user = userRepository.getByEmail(email);
         RoommateProfile profile = roommateProfileRepository.findByUser_Id(user.getId())
                 .orElseGet(() -> RoommateProfile.builder().user(user).build());
         profile.setBudgetMin(request.getBudgetMin());
@@ -52,12 +51,12 @@ public class RoommateService {
     /** Hides the student from other people's matches. */
     @Transactional
     public void deactivate(String email) {
-        roommateProfileRepository.findByUser_Id(getUser(email).getId()).ifPresent(p -> p.setActive(false));
+        roommateProfileRepository.findByUser_Id(userRepository.getByEmail(email).getId()).ifPresent(p -> p.setActive(false));
     }
 
     @Transactional(readOnly = true)
     public RoommateProfileResponse getMyProfile(String email) {
-        User user = getUser(email);
+        User user = userRepository.getByEmail(email);
         return roommateProfileRepository.findByUser_Id(user.getId())
                 .map(p -> toResponse(p, null))
                 .orElseGet(() -> RoommateProfileResponse.builder()
@@ -66,7 +65,7 @@ public class RoommateService {
 
     @Transactional(readOnly = true)
     public List<RoommateProfileResponse> findMatches(String email, String city) {
-        User user = getUser(email);
+        User user = userRepository.getByEmail(email);
         RoommateProfile mine = roommateProfileRepository.findByUser_Id(user.getId()).orElse(null);
         String myCollege = college(user);
         List<RoommateProfile> candidates = city != null && !city.isBlank()
@@ -128,11 +127,6 @@ public class RoommateService {
     private String college(User user) {
         return studentProfileRepository.findByUser_Id(user.getId())
                 .map(StudentProfile::getCollegeName).filter(c -> !c.isBlank()).orElse(null);
-    }
-
-    private User getUser(String email) {
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
     }
 
     private RoommateProfileResponse toResponse(RoommateProfile p, Integer score) {

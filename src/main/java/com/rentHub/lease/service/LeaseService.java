@@ -5,6 +5,7 @@ import com.rentHub.booking.repository.BookingRepository;
 import com.rentHub.lease.dto.LeaseAgreementResponse;
 import com.rentHub.lease.entity.LeaseAgreement;
 import com.rentHub.lease.repository.LeaseAgreementRepository;
+import com.rentHub.notification.entity.NotificationType;
 import com.rentHub.notification.service.NotificationService;
 import com.rentHub.shared.exception.BadRequestException;
 import com.rentHub.shared.exception.ResourceNotFoundException;
@@ -60,13 +61,13 @@ public class LeaseService {
             agreement.setStudentSignedAt(LocalDateTime.now());
             notificationService.notify(booking.getProperty().getLandlord(), "Lease signed",
                     booking.getStudent().getFullName() + " signed the lease for \""
-                            + booking.getProperty().getTitle() + "\".", "LEASE_SIGNED", booking.getId());
+                            + booking.getProperty().getTitle() + "\".", NotificationType.LEASE_SIGNED, booking.getId());
         } else if (!isStudent && !agreement.isSignedByLandlord()) {
             agreement.setSignedByLandlord(true);
             agreement.setLandlordSignedAt(LocalDateTime.now());
             notificationService.notify(booking.getStudent(), "Lease signed",
                     booking.getProperty().getLandlord().getFullName() + " signed the lease for \""
-                            + booking.getProperty().getTitle() + "\".", "LEASE_SIGNED", booking.getId());
+                            + booking.getProperty().getTitle() + "\".", NotificationType.LEASE_SIGNED, booking.getId());
         }
         return toResponse(leaseAgreementRepository.save(agreement));
     }
