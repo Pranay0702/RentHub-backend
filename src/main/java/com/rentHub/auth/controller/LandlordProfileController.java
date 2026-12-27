@@ -1,5 +1,6 @@
 package com.rentHub.auth.controller;
 
+import jakarta.validation.Valid;
 import com.rentHub.auth.dto.LandlordProfileResponse;
 import com.rentHub.auth.dto.LandlordProfileUpdateRequest;
 import com.rentHub.auth.service.LandlordProfileService;
@@ -27,7 +28,7 @@ public class LandlordProfileController {
     @PutMapping
     public ResponseEntity<ApiResponse<LandlordProfileResponse>> update(
             @AuthenticationPrincipal UserDetails userDetails,
-            @RequestBody LandlordProfileUpdateRequest request) {
+            @Valid @RequestBody LandlordProfileUpdateRequest request) {
         return ResponseEntity.ok(ApiResponse.success("Profile updated",
                 landlordProfileService.updateMyProfile(userDetails.getUsername(), request)));
     }

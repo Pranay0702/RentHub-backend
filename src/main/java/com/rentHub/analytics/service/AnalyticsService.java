@@ -1,5 +1,6 @@
 package com.rentHub.analytics.service;
 
+import org.springframework.cache.annotation.Cacheable;
 import com.rentHub.analytics.dto.LandlordAnalyticsResponse;
 import com.rentHub.analytics.dto.StudentAnalyticsResponse;
 import com.rentHub.analytics.repository.PropertyViewRepository;
@@ -94,6 +95,7 @@ public class AnalyticsService {
                 .build();
     }
 
+    @Cacheable(value = "stats", sync = true)
     @Transactional(readOnly = true)
     public PublicStatsResponse getPublicStats() {
         return new PublicStatsResponse(

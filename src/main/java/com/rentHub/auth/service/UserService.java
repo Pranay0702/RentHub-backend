@@ -1,5 +1,10 @@
 package com.rentHub.auth.service;
 
+import java.util.function.Function;
+import java.util.function.BiConsumer;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import com.rentHub.auth.security.JwtService;
 import com.rentHub.auth.dto.ChangePasswordRequest;
 import com.rentHub.auth.dto.ProfileUpdateRequest;
 import com.rentHub.auth.dto.UserProfileResponse;
@@ -31,6 +36,9 @@ public class UserService {
     private final BookingRepository bookingRepository;
     private final PasswordEncoder passwordEncoder;
     private final FileStorageService fileStorageService;
+    private final JwtService jwtService;
+    private final UserDetailsService userDetailsService;
+    private final TransactionTemplate transaction;
 
     /** Blank becomes null: the column is unique, so two users with "" would collide. */
     public static String normalizePhone(String phone) {
@@ -73,32 +81,37 @@ public class UserService {
     }
 
     @Transactional
-    public void changePassword(String email, ChangePasswordRequest request) {
+    public String changePassword(String email, ChangePasswordRequest request) {
         User user = getByEmail(email);
         if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
             throw new BadRequestException("Current password is incorrect");
         }
         user.setPasswordHash(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
+        // The new password ends all other sessions, so this one needs a new token
+        return jwtService.generateToken(userDetailsService.loadUserByUsername(email));
     }
 
-    @Transactional
     public String updateProfileImage(String email, MultipartFile file) {
-        User user = getByEmail(email);
-        String url = fileStorageService.store(file, FileStorageService.Category.PROFILES);
-        fileStorageService.deleteFile(user.getProfileImage());
-        user.setProfileImage(url);
-        userRepository.save(user);
-        return url;
+        return replaceImage(email, file, User::getProfileImage, User::setProfileImage);
     }
 
-    @Transactional
     public String updateBannerImage(String email, MultipartFile file) {
-        User user = getByEmail(email);
+        return replaceImage(email, file, User::getBannerImage, User::setBannerImage);
+    }
+
+    /** The photo is resized before the transaction starts, so a slow upload does not hold a database connection. */
+    private String replaceImage(String email, MultipartFile file,
+                                Function<User, String> current, BiConsumer<User, String> change) {
         String url = fileStorageService.store(file, FileStorageService.Category.PROFILES);
-        fileStorageService.deleteFile(user.getBannerImage());
-        user.setBannerImage(url);
-        userRepository.save(user);
+        String old = transaction.execute(status -> {
+            User user = getByEmail(email);
+            String previous = current.apply(user);
+            change.accept(user, url);
+            userRepository.save(user);
+            return previous;
+        });
+        fileStorageService.deleteFile(old);
         return url;
     }
 

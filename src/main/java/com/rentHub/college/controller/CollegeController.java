@@ -20,7 +20,7 @@ public class CollegeController {
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<CollegeResponse>>> list() {
-        return ResponseEntity.ok(ApiResponse.success(collegeService.listAll()));
+        return ResponseEntity.ok(ApiResponse.success(collegeService.all().stream().map(CollegeResponse::from).toList()));
     }
 
     @GetMapping("/property/{propertyId}/distances")

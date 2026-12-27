@@ -5,7 +5,7 @@ import java.math.RoundingMode;
 
 public final class GeoUtils {
 
-    private static final double EARTH_RADIUS_KM = 6371.0;
+    public static final double EARTH_RADIUS_KM = 6371.0;
 
     private GeoUtils() {}
 

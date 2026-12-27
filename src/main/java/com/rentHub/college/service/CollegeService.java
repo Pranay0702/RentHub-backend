@@ -1,7 +1,8 @@
 package com.rentHub.college.service;
 
+import com.rentHub.college.dto.CityResponse;
+import org.springframework.cache.annotation.Cacheable;
 import com.rentHub.college.dto.CollegeDistanceResponse;
-import com.rentHub.college.dto.CollegeResponse;
 import com.rentHub.college.entity.College;
 import com.rentHub.college.repository.CollegeRepository;
 import com.rentHub.property.entity.Property;
@@ -24,9 +25,15 @@ public class CollegeService {
     private final CollegeRepository collegeRepository;
     private final PropertyRepository propertyRepository;
 
-    @Transactional(readOnly = true)
-    public List<CollegeResponse> listAll() {
-        return collegeRepository.findAllByOrderByNameAsc().stream().map(CollegeResponse::from).toList();
+    @Cacheable(value = "colleges", sync = true)
+    public List<College> all() {
+        return collegeRepository.findAllByOrderByNameAsc();
+    }
+
+    @Cacheable(value = "cities", sync = true)
+    public List<CityResponse> cities() {
+        return collegeRepository.findCities().stream()
+                .map(c -> new CityResponse(c.getName(), c.getLatitude(), c.getLongitude())).toList();
     }
 
     @Transactional(readOnly = true)
@@ -34,7 +41,7 @@ public class CollegeService {
         Property property = propertyRepository.findById(propertyId)
                 .orElseThrow(() -> new ResourceNotFoundException("Property not found"));
 
-        return collegeRepository.findAllByOrderByNameAsc().stream()
+        return all().stream()
                 .map(c -> CollegeDistanceResponse.builder()
                         .collegeId(c.getId())
                         .collegeName(c.getName())

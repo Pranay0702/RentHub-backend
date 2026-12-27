@@ -1,5 +1,10 @@
 package com.rentHub.shared.service;
 
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
+import org.springframework.scheduling.annotation.Async;
+import java.util.stream.Stream;
+import java.util.List;
 import com.rentHub.shared.exception.BadRequestException;
 import com.rentHub.shared.exception.ResourceNotFoundException;
 import lombok.extern.slf4j.Slf4j;
@@ -31,21 +36,25 @@ public class FileStorageService {
     private static final long MB = 1024 * 1024L;
     private static final String PUBLIC_PREFIX = "/uploads/";
     private static final String PRIVATE_PREFIX = "private:";
+    private static final String SMALL_SUFFIX = "-small.jpg";
 
     public enum Category {
-        PROFILES("profiles", 10 * MB, FileType.IMAGES),
-        PROPERTIES("properties", 10 * MB, FileType.IMAGES),
-        TOURS_360("360", 30 * MB, FileType.IMAGES),
-        VIDEOS("videos", 30 * MB, FileType.VIDEOS);
+        PROFILES("profiles", 10 * MB, FileType.IMAGES, 1600),
+        PROPERTIES("properties", 10 * MB, FileType.IMAGES, 1600),
+        // 4096 is the widest picture that every phone can show in the 360° viewer
+        TOURS_360("360", 30 * MB, FileType.IMAGES, 4096),
+        VIDEOS("videos", 30 * MB, FileType.VIDEOS, 0);
 
         private final String folder;
         private final long maxBytes;
         private final Set<FileType> allowed;
+        private final int maxSide;
 
-        Category(String folder, long maxBytes, Set<FileType> allowed) {
+        Category(String folder, long maxBytes, Set<FileType> allowed, int maxSide) {
             this.folder = folder;
             this.maxBytes = maxBytes;
             this.allowed = allowed;
+            this.maxSide = maxSide;
         }
     }
 
@@ -88,9 +97,61 @@ public class FileStorageService {
     /** Validates and stores public media; returns its URL path, e.g. {@code /uploads/properties/x.jpg}. */
     public String store(MultipartFile file, Category category) {
         FileType type = validate(file, category.maxBytes, category.allowed);
-        String name = category.folder + "/" + UUID.randomUUID() + "." + type.extension;
-        write(file, root(uploadDir).resolve(name));
+        String name = category.folder + "/" + UUID.randomUUID() + (category.maxSide > 0 ? ".jpg" : "." + type.extension);
+        Path target = root(uploadDir).resolve(name);
+        if (category.maxSide > 0) {
+            saveImage(file, target, category.maxSide);
+        } else {
+            write(file, target);
+        }
         return PUBLIC_PREFIX + name;
+    }
+
+    private void saveImage(MultipartFile file, Path target, int maxSide) {
+        Path original = null;
+        try {
+            original = Files.createTempFile("renthub-", ".upload");
+            write(file, original);
+            ImageProcessor.save(original, target, maxSide);
+            ImageProcessor.save(target, small(target), ImageProcessor.SMALL);
+        } catch (IOException ex) {
+            throw new IllegalStateException("Could not store file", ex);
+        } finally {
+            try {
+                if (original != null) Files.deleteIfExists(original);
+            } catch (IOException ex) {
+                log.warn("Could not delete temporary file {}", original);
+            }
+        }
+    }
+
+    /** photo.jpg becomes photo-small.jpg, the version shown on cards and in lists. */
+    private static Path small(Path image) {
+        String name = image.getFileName().toString();
+        return image.resolveSibling(name.replaceFirst("\\.[^.]+$", "") + SMALL_SUFFIX);
+    }
+
+    /** Adds the small version for photos uploaded before it existed. The original files are not changed. */
+    @Async
+    @EventListener(ApplicationReadyEvent.class)
+    public void addMissingSmallImages() {
+        for (Category category : List.of(Category.PROFILES, Category.PROPERTIES)) {
+            Path folder = root(uploadDir).resolve(category.folder);
+            if (!Files.isDirectory(folder)) continue;
+            try (Stream<Path> files = Files.list(folder)) {
+                files.filter(f -> f.toString().matches(".+\\.(jpg|png|webp)") && !f.toString().endsWith(SMALL_SUFFIX))
+                        .filter(f -> !Files.exists(small(f)))
+                        .forEach(f -> {
+                            try {
+                                ImageProcessor.save(f, small(f), ImageProcessor.SMALL);
+                            } catch (RuntimeException ex) {
+                                log.warn("No small version for {}: {}", f.getFileName(), ex.getMessage());
+                            }
+                        });
+            } catch (IOException ex) {
+                log.warn("Could not read {}: {}", folder, ex.getMessage());
+            }
+        }
     }
 
     /** Stores an identity document privately; returns an opaque key for {@link #loadPrivate}. */
@@ -145,6 +206,7 @@ public class FileStorageService {
         }
         try {
             Files.deleteIfExists(path);
+            Files.deleteIfExists(small(path));
         } catch (IOException ex) {
             log.warn("Could not delete {}: {}", fileUrl, ex.getMessage());
         }

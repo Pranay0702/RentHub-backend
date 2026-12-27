@@ -16,7 +16,7 @@ public class RegisterRequest {
 
     /** BCrypt only reads the first 72 bytes, so longer passwords are refused rather than silently cut. */
     @NotBlank(message = "Password is required")
-    @Size(min = 6, max = 72, message = "must be between 6 and 72 characters")
+    @Size(min = 8, max = 72, message = "must be between 8 and 72 characters")
     private String password;
 
     @Pattern(regexp = "^$|^\\+?[0-9][0-9 -]{6,18}$", message = "Invalid phone number")

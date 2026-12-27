@@ -1,5 +1,6 @@
 package com.rentHub.property.repository;
 
+import java.util.Collection;
 import com.rentHub.property.entity.Property;
 import com.rentHub.property.entity.PropertyRoom;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -12,6 +13,8 @@ import java.util.UUID;
 public interface PropertyRoomRepository extends JpaRepository<PropertyRoom, UUID> {
 
     List<PropertyRoom> findByProperty_IdAndActiveTrueOrderByRoomLabelAsc(UUID propertyId);
+
+    List<PropertyRoom> findByProperty_IdInAndActiveTrueOrderByRoomLabelAsc(Collection<UUID> propertyIds);
 
     long countByProperty_IdAndActiveTrueAndAvailabilityStatus(
             UUID propertyId, Property.AvailabilityStatus status);

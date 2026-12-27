@@ -1,5 +1,6 @@
 package com.rentHub.payment.dto;
 
+import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
@@ -16,5 +17,6 @@ public class InitiatePaymentRequest {
 
     /** CASH or ESEWA */
     @NotBlank(message = "Payment method is required")
+    @Size(max = 20)
     private String paymentMethod;
 }

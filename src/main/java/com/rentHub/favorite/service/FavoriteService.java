@@ -1,5 +1,7 @@
 package com.rentHub.favorite.service;
 
+import java.util.function.Function;
+import java.util.Map;
 import com.rentHub.auth.entity.User;
 import com.rentHub.auth.repository.UserRepository;
 import com.rentHub.favorite.dto.FavoriteResponse;
@@ -54,11 +56,15 @@ public class FavoriteService {
     public List<FavoriteResponse> getMyFavorites(String email) {
         User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        return favoriteRepository.findByUser_IdOrderByCreatedAtDesc(user.getId())
-                .stream()
+        List<Favorite> favorites = favoriteRepository.findByUser_IdOrderByCreatedAtDesc(user.getId()).stream()
                 .filter(f -> f.getProperty().isActive() && !f.getProperty().isDeleted())
+                .toList();
+        Map<UUID, PropertyResponse> listings = propertyService
+                .toResponses(favorites.stream().map(Favorite::getProperty).toList(), null).stream()
+                .collect(Collectors.toMap(PropertyResponse::getId, Function.identity()));
+        return favorites.stream()
                 .map(f -> {
-                    var prop = propertyService.toResponse(f.getProperty(), null, false);
+                    var prop = listings.get(f.getProperty().getId());
                     String imageUrl = null;
                     if (prop.getImages() != null && !prop.getImages().isEmpty()) {
                         imageUrl = prop.getImages().stream()

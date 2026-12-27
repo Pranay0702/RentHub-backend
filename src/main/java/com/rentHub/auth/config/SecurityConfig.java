@@ -1,5 +1,7 @@
 package com.rentHub.auth.config;
 
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import com.rentHub.shared.filter.ApiRateLimitFilter;
 import com.rentHub.auth.security.JwtAuthFilter;
 import com.rentHub.shared.filter.RateLimitFilter;
 import com.rentHub.shared.security.RestSecurityHandlers;
@@ -37,15 +39,18 @@ public class SecurityConfig {
     private final JwtAuthFilter jwtAuthFilter;
     private final UserDetailsService userDetailsService;
     private final RateLimitFilter rateLimitFilter;
+    private final ApiRateLimitFilter apiRateLimitFilter;
     private final RestSecurityHandlers securityHandlers;
 
     public SecurityConfig(JwtAuthFilter jwtAuthFilter,
                           UserDetailsService userDetailsService,
                           RateLimitFilter rateLimitFilter,
+                          ApiRateLimitFilter apiRateLimitFilter,
                           RestSecurityHandlers securityHandlers) {
         this.jwtAuthFilter = jwtAuthFilter;
         this.userDetailsService = userDetailsService;
         this.rateLimitFilter = rateLimitFilter;
+        this.apiRateLimitFilter = apiRateLimitFilter;
         this.securityHandlers = securityHandlers;
     }
 
@@ -64,13 +69,10 @@ public class SecurityConfig {
                         .accessDeniedHandler(securityHandlers))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/properties/**").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/properties/*/view").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/properties", "/api/properties/search").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/public/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/amenities/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/colleges/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/reviews/property/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/recommendations/similar/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/uploads/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll()
@@ -81,7 +83,11 @@ public class SecurityConfig {
                 )
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .authenticationProvider(authenticationProvider())
-                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(apiRateLimitFilter, JwtAuthFilter.class)
+                .headers(headers -> headers
+                        .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                        .permissionsPolicyHeader(p -> p.policy("camera=(), microphone=(), payment=()")));
 
         return http.build();
     }
