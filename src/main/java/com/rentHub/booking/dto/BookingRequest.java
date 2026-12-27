@@ -1,22 +1,20 @@
 package com.rentHub.booking.dto;
 
-import com.rentHub.booking.entity.Booking;
 import jakarta.validation.constraints.Future;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
-import lombok.Builder;
+import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Data
 public class BookingRequest {
-    @NotNull(message = "Property ID is required")
-    private Long propertyId;
-
-    @NotNull(message = "Move-in date is required")
-    @Future(message = "Move-in date must be in the future")
-    private LocalDate moveInDate;
-
-    private String message;
+    @NotNull private UUID propertyId;
+    private UUID roomId;
+    @NotNull @Future(message = "must be after today") private LocalDate moveInDate;
+    @NotNull @Min(1) @Max(24) private Integer durationMonths;
+    @Size(max = 1000) private String message;
 }
