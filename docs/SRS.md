@@ -1,6 +1,6 @@
 # RentHub: Software Requirements Specification
 
-This document describes what RentHub must do, who it is for, and how each requirement is met in the code. The requirements FR-01 to FR-19 come from the project's requirement analysis. FR-20 to FR-30 cover the features added after it.
+This document describes what RentHub must do, who it is for, and how each requirement is met in the code. The requirements FR-01 to FR-19 come from the project's requirement analysis. FR-20 to FR-34 cover the features added after it.
 
 **Contents**
 
@@ -24,7 +24,7 @@ Students who move to Kathmandu Valley and other cities to study often have to fi
 
 ### 1.2 Scope
 
-RentHub is a responsive web application with a REST API. It covers the full rental journey: finding a home, taking a 360° tour, booking, signing a lease, paying monthly rent and moving out.
+RentHub is a responsive web application with a REST API. It covers the full rental journey: finding a home, taking a 360° tour, visiting it, booking, signing a lease, paying monthly rent and moving out.
 
 ### 1.3 Terms
 
@@ -36,7 +36,8 @@ RentHub is a responsive web application with a REST API. It covers the full rent
 | Tenancy | A booking that the landlord has approved |
 | 360° tour | A panoramic photo that can be explored in the browser |
 | JWT | The signed token that identifies a logged-in user |
-| eSewa | A digital wallet used in Nepal |
+| Visit | An appointment to see a home before booking it |
+| eSewa, Khalti | Digital wallets used in Nepal |
 
 ## 2. Overall description
 
@@ -52,12 +53,12 @@ RentHub is a responsive web application with a REST API. It covers the full rent
 
 ```mermaid
 flowchart LR
-    S([Student]) -->|"search, booking, rent"| R[RentHub]
+    S([Student]) -->|"search, visits, booking, rent"| R[RentHub]
     L([Landlord]) -->|"listings, decisions, cash confirmation"| R
     A([Administrator]) -->|"verification, moderation"| R
-    R -->|"payment request"| E[eSewa]
+    R -->|"payment request"| E[eSewa and Khalti]
     E -->|"payment status"| R
-    R -->|"password reset email"| M[Mail server]
+    R -->|"password reset, alert and visit emails"| M[Mail server]
     O[OpenStreetMap] -->|"map tiles"| R
 ```
 
@@ -100,7 +101,7 @@ flowchart LR
 
 | ID | Module | Requirement | Status |
 |---|---|---|---|
-| FR-20 | Payment | Tenants can pay each month's rent by eSewa or cash | Done, see [limits](#9-out-of-scope-and-limits) |
+| FR-20 | Payment | Tenants can pay each month's rent by eSewa, Khalti or cash | Done, see [limits](#9-out-of-scope-and-limits) |
 | FR-21 | Payment | Tenants are reminded before rent is due | Done |
 | FR-22 | Lease | A lease is generated, signed by both sides and downloadable as a PDF | Done |
 | FR-23 | Tenancy | Landlords can give notice to vacate, and finished tenancies close automatically | Done |
@@ -112,6 +113,9 @@ flowchart LR
 | FR-29 | Reviews and reports | Tenants can review a home, and users can report a listing | Done |
 | FR-30 | Administration | Administrators can manage users, listings, verifications and reports | Done |
 | FR-31 | Search | Visitors can search without an account and are asked to sign in or sign up when they open a home, then return to it | Done |
+| FR-32 | Search | Students can save a search and are told in the app and by email when a new home matches | Done |
+| FR-33 | Visits | Students can ask to visit a home, and landlords can accept, decline or suggest another time | Done |
+| FR-34 | Visits | Both sides are reminded in the 24 hours before a visit | Done |
 
 ## 4. Non-functional requirements
 
@@ -122,7 +126,7 @@ flowchart LR
 | Usability | Responsive on Chrome, Firefox, Edge and Safari | Responsive layout for phones and desktops | Tested in Chrome |
 | Reliability | 99% uptime during demonstration and evaluation | Database locking on bookings and payments, scheduled jobs catch up after a restart | Uptime not measured |
 | Scalability | Schema and API can grow with new roles and property types | Feature modules, versioned Flyway migrations | By design |
-| Maintainability | Modular packages and consistent naming | One package per feature, 48 unit tests | `./mvnw test` |
+| Maintainability | Modular packages and consistent naming | One package per feature, one interface for payment providers, 85 unit tests | `./mvnw test` |
 
 ## 5. Use cases
 
@@ -135,6 +139,8 @@ flowchart LR
         U1(Register and log in)
         U2(Search and filter homes)
         U3(View details and 360° tour)
+        U18(Save a search and get alerts)
+        U19(Arrange a visit)
         U4(Request a booking)
         U5(Pay monthly rent)
         U6(Save favourites)
@@ -150,8 +156,8 @@ flowchart LR
         U16(Moderate listings and users)
         U17(Resolve reports)
     end
-    S --- U1 & U2 & U3 & U4 & U5 & U6 & U7 & U8 & U9 & U10
-    U1 & U8 & U9 & U10 & U11 & U12 & U13 & U14 --- L
+    S --- U1 & U2 & U3 & U18 & U19 & U4 & U5 & U6 & U7 & U8 & U9 & U10
+    U1 & U19 & U8 & U9 & U10 & U11 & U12 & U13 & U14 --- L
     U15 & U16 & U17 --- A
 ```
 
@@ -161,6 +167,8 @@ flowchart LR
 | Student | Search and filter homes | High |
 | Student | View details and 360° tour | High |
 | Student | Request a booking | High |
+| Student | Ask to visit a home | Medium |
+| Student | Save a search | Medium |
 | Student | Message the landlord | High |
 | Student | Save favourites | Medium |
 | Student | View notifications | Medium |
@@ -168,6 +176,7 @@ flowchart LR
 | Landlord | Create, edit and delete listings | High |
 | Landlord | Upload photos and 360° tours | High |
 | Landlord | Approve or reject requests | High |
+| Landlord | Answer visit requests | Medium |
 | Landlord | View the dashboard | High |
 | Student and landlord | Reset the password | Medium |
 | Student and landlord | Update the profile | Low |
@@ -192,12 +201,16 @@ flowchart LR
 | BR-03 | Rent is paid in order, one month at a time, and a month cannot be paid twice |
 | BR-04 | Only the student can pay for a booking, and only after approval |
 | BR-05 | A cash payment counts only after the landlord confirms it |
-| BR-06 | An eSewa payment counts only after RentHub confirms it with eSewa |
+| BR-06 | An online payment counts only after RentHub confirms it with eSewa or Khalti |
 | BR-07 | Notice to vacate is between 7 and 30 days |
 | BR-08 | Only a student with an approved booking can review a home, once |
 | BR-09 | A password reset link expires after one hour |
 | BR-10 | Administrator accounts cannot be created through registration |
 | BR-11 | Files can be up to 30 MB each |
+| BR-12 | A visit is between 2 hours and 60 days ahead, from 7 am to 7 pm Nepal time |
+| BR-13 | A student can have only one open visit for each listing |
+| BR-14 | A visit shows phone numbers only after it is accepted |
+| BR-15 | A student can keep up to 10 saved searches |
 
 ## 7. External interfaces
 
@@ -205,7 +218,8 @@ flowchart LR
 |---|---|
 | REST API | JSON over HTTP, documented at `/swagger-ui.html` |
 | eSewa ePay | Signed payment form and status check |
-| SMTP | Password reset email |
+| Khalti ePayment (KPG-2) | Payment page and status check |
+| SMTP | Password reset, new home alerts and visit emails |
 | OpenStreetMap | Map tiles, shown with Leaflet |
 
 ## 8. Where each requirement is implemented
@@ -228,10 +242,13 @@ flowchart LR
 | FR-29 | `review`, `report` | `/properties/:id` |
 | FR-30 | `admin` | `/admin/dashboard` |
 | FR-31 | `auth`, `property` | `/search`, `/login`, `/register`, `/properties/:id` |
+| FR-32 | `savedsearch` | `/search`, `/student/saved-searches` |
+| FR-33, FR-34 | `visit` | `/properties/:id`, `/student/visits`, `/landlord/visits` |
 
 ## 9. Out of scope and limits
 
-- eSewa payments have been tested against a simulated eSewa server, not the live service. Going live needs merchant details from eSewa.
+- eSewa and Khalti payments have been tested against simulated servers, not the live services. Going live needs merchant details from each.
+- Alerts are sent in the app and by email. There are no SMS messages, because they need a paid provider.
 - Refunds are handled outside RentHub.
 - Lease signatures are recorded with a date and time. They are not certified digital signatures.
 - There is no native mobile app. The web app works on phones.
