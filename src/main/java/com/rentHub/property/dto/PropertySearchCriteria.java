@@ -38,6 +38,10 @@ public class PropertySearchCriteria {
                 || minBathrooms != null || collegeId != null || (amenityIds != null && !amenityIds.isEmpty());
     }
 
+    public boolean hasMapArea() {
+        return south != null && west != null && north != null && east != null;
+    }
+
     private static boolean notBlank(String value) {
         return value != null && !value.isBlank();
     }

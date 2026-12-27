@@ -140,6 +140,13 @@ public class NotificationService {
                 NotificationType.BOOKING_CANCELLED, bookingId);
     }
 
+    public void notifyNewMatches(User student, String searchName, long count, UUID savedSearchId) {
+        notify(student, count == 1 ? "A new home for you" : count + " new homes for you",
+                (count == 1 ? "A home that matches" : count + " homes that match")
+                        + " your saved search \"" + searchName + "\" just came up.",
+                NotificationType.NEW_MATCHES, savedSearchId);
+    }
+
     public void notifyNewMessage(User receiver, String senderName, String propertyTitle, UUID messageId) {
         notify(receiver, "New Message",
                 senderName + " sent you a message"
