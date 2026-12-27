@@ -398,6 +398,7 @@ The gains come from loading related data in batches, database indexes, a 60-seco
 - Each address has a limit on logins and on requests per minute
 - Every upload is checked by content. Photos are saved again as new JPEG files, which removes hidden data such as GPS position
 - Identity documents and leases are only sent to people allowed to see them
+- Visitors can search and use the map. A home's full page, its reviews and the landlord's phone number need an account
 - Users can only read and change their own bookings, payments, leases and messages
 
 ## Project in numbers

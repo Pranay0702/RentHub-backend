@@ -193,11 +193,7 @@ public class PropertyService {
         College college = collegeId != null
                 ? collegeRepository.findById(collegeId).orElse(null)
                 : null;
-        PropertyResponse response = toResponse(property, college, true);
-        if (viewer == null) {
-            response.setLandlordPhone(null); // contact details are for signed-in users
-        }
-        return response;
+        return toResponse(property, college, true);
     }
 
     /** Hidden listings stay visible to their owner, admins, and students who have booked them. */
@@ -493,7 +489,7 @@ public class PropertyService {
                 .landlordId(p.getLandlord().getId())
                 .landlordName(p.getLandlord().getFullName())
                 .landlordImage(p.getLandlord().getProfileImage())
-                .landlordPhone(p.getLandlord().getPhone())
+                .landlordPhone(includeDetails ? p.getLandlord().getPhone() : null) // lists are public
                 .landlordVerified(p.getLandlord().isVerified())
                 .active(p.isActive())
                 .adminRejected(p.isAdminRejected())

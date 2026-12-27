@@ -111,6 +111,7 @@ flowchart LR
 | FR-28 | Recommendations | Students receive suggested listings | Done |
 | FR-29 | Reviews and reports | Tenants can review a home, and users can report a listing | Done |
 | FR-30 | Administration | Administrators can manage users, listings, verifications and reports | Done |
+| FR-31 | Search | Visitors can search without an account and are asked to sign in or sign up when they open a home, then return to it | Done |
 
 ## 4. Non-functional requirements
 
@@ -226,6 +227,7 @@ flowchart LR
 | FR-28 | `recommendation` | `/student/dashboard` |
 | FR-29 | `review`, `report` | `/properties/:id` |
 | FR-30 | `admin` | `/admin/dashboard` |
+| FR-31 | `auth`, `property` | `/search`, `/login`, `/register`, `/properties/:id` |
 
 ## 9. Out of scope and limits
 
