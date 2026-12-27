@@ -36,5 +36,14 @@ build/
 #.env
 .env
 *.env
+!.env.example
 application-prod.properties
-application.properties
+
+# Files users upload while the app runs: photos, identity documents and leases
+uploads/
+private-uploads/
+
+# Logs and database backups (migrations under src/ are kept)
+*.log
+/*.sql
+/*.dump
