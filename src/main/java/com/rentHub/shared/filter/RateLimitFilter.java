@@ -6,6 +6,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -13,60 +14,58 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+/** Limits credential endpoints per client address to slow down brute-force attempts. */
 @Component
 public class RateLimitFilter extends OncePerRequestFilter {
 
-    // One bucket per IP address
+    private static final Set<String> LIMITED_PATHS = Set.of(
+            "/api/auth/login", "/api/auth/register", "/api/auth/forgot-password", "/api/auth/reset-password");
+    private static final int MAX_TRACKED_CLIENTS = 10_000;
+
     private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
 
-    private Bucket createNewBucket() {
-        // 10 tokens, refills 10 per minute
-        Bandwidth limit = Bandwidth.builder()
-                .capacity(20)
-                .refillGreedy(20, Duration.ofMinutes(1))
-                .build();
-        return Bucket.builder().addLimit(limit).build();
-    }
+    @Value("${app.rate-limit.auth-requests-per-minute:20}")
+    private int requestsPerMinute;
 
-    private Bucket getBucket(String ip) {
-        return buckets.computeIfAbsent(ip, k -> createNewBucket());
+    @Value("${app.rate-limit.trust-forwarded-for:false}")
+    private boolean trustForwardedFor;
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return !LIMITED_PATHS.contains(request.getRequestURI());
     }
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request,
-                                    HttpServletResponse response,
-                                    FilterChain filterChain)
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-
-        String path = request.getRequestURI();
-
-        // Only rate-limit auth endpoints
-        if (path.startsWith("/api/auth/login") || path.startsWith("/api/auth/register")) {
-            String ip = getClientIp(request);
-            Bucket bucket = getBucket(ip);
-
-            if (bucket.tryConsume(1)) {
-                filterChain.doFilter(request, response);
-            } else {
-                response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-                response.setContentType("application/json");
-                response.getWriter().write(
-                        "{\"success\":false,\"message\":\"Too many requests. Please wait a minute before trying again.\",\"data\":null}"
-                );
-            }
-        } else {
-            filterChain.doFilter(request, response);
+        if (buckets.size() > MAX_TRACKED_CLIENTS) {
+            buckets.clear();
         }
+        if (buckets.computeIfAbsent(clientIp(request), k -> newBucket()).tryConsume(1)) {
+            chain.doFilter(request, response);
+            return;
+        }
+        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+        response.setContentType("application/json");
+        response.getWriter().write(
+                "{\"success\":false,\"message\":\"Too many requests. Please wait a minute before trying again.\"}");
     }
 
-    private String getClientIp(HttpServletRequest request) {
-        // Check for proxied IP (e.g. behind Nginx or Railway)
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isEmpty()) {
-            return forwarded.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
+    private Bucket newBucket() {
+        return Bucket.builder().addLimit(Bandwidth.builder()
+                .capacity(requestsPerMinute)
+                .refillGreedy(requestsPerMinute, Duration.ofMinutes(1))
+                .build()).build();
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        // A client can put anything in this header, so it is only used behind a trusted proxy.
+        String forwarded = trustForwardedFor ? request.getHeader("X-Forwarded-For") : null;
+        return forwarded != null && !forwarded.isBlank()
+                ? forwarded.split(",")[0].trim()
+                : request.getRemoteAddr();
     }
 }

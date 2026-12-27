@@ -5,8 +5,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
+/** E-mail is sent in the background: an unreachable SMTP server must not slow down or fail a request. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -14,37 +16,46 @@ public class EmailService {
 
     private final JavaMailSender mailSender;
 
-    @Value("${spring.mail.username}")
+    @Value("${spring.mail.username:}")
     private String fromEmail;
 
+    @Async
     public void sendPasswordResetEmail(String toEmail, String resetToken, String frontendUrl) {
+        String link = frontendUrl + "/reset-password?token=" + resetToken;
+        if (!isMailConfigured()) {
+            log.info("Mail is not configured. Password reset link for local testing: {}", link);
+            return;
+        }
+        send(toEmail, "RentHub - Password Reset Request",
+                "Hello,\n\nClick the link below to reset your password. This link expires in 1 hour:\n\n" + link
+                        + "\n\nIf you did not request this, ignore this email.\n\n— RentHub Team");
+    }
+
+    @Async
+    public void sendBookingConfirmation(String to, String studentName, String propertyTitle) {
+        if (!isMailConfigured()) {
+            return;
+        }
+        send(to, "Booking Approved — " + propertyTitle,
+                "Dear " + studentName + ",\n\nYour lease request for \"" + propertyTitle
+                        + "\" has been approved!\n\nPlease log in to RentHub to view your booking details."
+                        + "\n\nWelcome home!\nThe RentHub Team");
+    }
+
+    private void send(String to, String subject, String text) {
         try {
             SimpleMailMessage message = new SimpleMailMessage();
             message.setFrom(fromEmail);
-            message.setTo(toEmail);
-            message.setSubject("RentHub - Password Reset Request");
-            message.setText(
-                    "Hello,\n\n" +
-                    "Click the link below to reset your password. This link expires in 1 hour:\n\n" +
-                    frontendUrl + "/reset-password?token=" + resetToken + "\n\n" +
-                    "If you did not request this, ignore this email.\n\n" +
-                    "— RentHub Team"
-            );
+            message.setTo(to);
+            message.setSubject(subject);
+            message.setText(text);
             mailSender.send(message);
         } catch (Exception e) {
-            log.warn("Failed to send password reset email to {}: {}", toEmail, e.getMessage());
+            log.warn("Failed to send \"{}\" email: {}", subject, e.getMessage());
         }
     }
 
-    public void sendBookingConfirmation(String to, String studentName, String propertyTitle) {
-        try {
-            SimpleMailMessage message = new SimpleMailMessage();
-            message.setTo(to);
-            message.setSubject("Booking Approved — " + propertyTitle);
-            message.setText("Dear " + studentName + ",\n\nYour lease request for \"" + propertyTitle + "\" has been approved!\n\nPlease log in to RentHub to view your booking details.\n\nWelcome home!\nThe RentHub Team");
-            mailSender.send(message);
-        } catch (Exception e) {
-            log.warn("Failed to send booking confirmation email to {}: {}", to, e.getMessage());
-        }
+    private boolean isMailConfigured() {
+        return fromEmail != null && !fromEmail.isBlank() && !fromEmail.startsWith("your_");
     }
 }

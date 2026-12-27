@@ -1,22 +1,35 @@
 package com.rentHub.auth.dto;
+
 import com.rentHub.auth.entity.User;
 import jakarta.validation.constraints.*;
-import lombok.*;
+import lombok.Data;
 
-@Getter @Setter @NoArgsConstructor @AllArgsConstructor
+import java.math.BigDecimal;
+
+@Data
 public class RegisterRequest {
-    @NotBlank(message = "Full name is required")
-    @Size(min = 2, max = 100)
+    @NotBlank(message = "Full name is required") @Size(max = 255)
     private String fullName;
 
-    @NotBlank @Email(message = "Invalid email format")
+    @NotBlank(message = "Email is required") @Email(message = "Invalid email address") @Size(max = 255)
     private String email;
 
-    @NotBlank @Size(min = 8, message = "Password must be at least 8 characters")
+    /** BCrypt only reads the first 72 bytes, so longer passwords are refused rather than silently cut. */
+    @NotBlank(message = "Password is required")
+    @Size(min = 6, max = 72, message = "must be between 6 and 72 characters")
     private String password;
 
-    @NotBlank @Pattern(regexp = "^[0-9]{10}$", message = "Phone must be 10 digits")
+    @Pattern(regexp = "^$|^\\+?[0-9][0-9 -]{6,18}$", message = "Invalid phone number")
     private String phone;
 
+    @NotNull(message = "Role is required")
     private User.Role role;
+
+    private String collegeName;
+    private String course;
+    private String preferredLocation;
+    @PositiveOrZero private BigDecimal budgetMin;
+    @PositiveOrZero private BigDecimal budgetMax;
+    private String businessName;
+    private String citizenshipNumber;
 }
