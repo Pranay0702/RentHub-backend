@@ -8,15 +8,20 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.UUID;
 
 @Repository
-public interface NotificationRepository extends JpaRepository<Notification, Long> {
+public interface NotificationRepository extends JpaRepository<Notification, UUID> {
 
-    List<Notification> findByUserIdOrderByCreatedAtDesc(Long userId);
+    List<Notification> findByUser_IdOrderByCreatedAtDesc(UUID userId);
 
-    long countByUserIdAndReadFalse(Long userId);
+    long countByUser_IdAndReadFalse(UUID userId);
 
     @Modifying
     @Query("UPDATE Notification n SET n.read = true WHERE n.user.id = :userId AND n.read = false")
-    void markAllReadForUser(@Param("userId") Long userId);
+    int markAllReadForUser(@Param("userId") UUID userId);
+
+    void deleteByUser_IdAndId(UUID userId, UUID id);
+
+    void deleteByUser_Id(UUID userId);
 }

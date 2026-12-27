@@ -2,49 +2,37 @@ package com.rentHub.messaging.repository;
 
 import com.rentHub.messaging.entity.Message;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 @Repository
-public interface MessageRepository extends JpaRepository<Message, Long> {
+public interface MessageRepository extends JpaRepository<Message, UUID> {
 
-    // Get conversation between two users about a property
+    List<Message> findByConversation_IdOrderBySentAtAsc(UUID conversationId);
+
+    Optional<Message> findFirstByConversation_IdOrderBySentAtDesc(UUID conversationId);
+
+    long countByConversation_IdAndReadFalseAndSender_IdNot(UUID conversationId, UUID userId);
+
+    long countByConversation_IdAndSender_Id(UUID conversationId, UUID senderId);
+
     @Query("""
-        SELECT m FROM Message m
-        WHERE m.property.id = :propertyId
-          AND ((m.sender.id = :userId1 AND m.receiver.id = :userId2)
-               OR (m.sender.id = :userId2 AND m.receiver.id = :userId1))
-        ORDER BY m.sentAt ASC
-        """)
-    List<Message> findConversation(
-            @Param("propertyId") Long propertyId,
-            @Param("userId1") Long userId1,
-            @Param("userId2") Long userId2);
+            SELECT COUNT(m) FROM Message m
+            WHERE m.read = false AND m.sender.id <> :userId
+              AND (m.conversation.student.id = :userId OR m.conversation.landlord.id = :userId)
+            """)
+    long countUnreadForUser(@Param("userId") UUID userId);
 
-    // Get all conversations for a user (latest message per conversation)
+    @Modifying
     @Query("""
-        SELECT m FROM Message m
-        WHERE (m.sender.id = :userId OR m.receiver.id = :userId)
-        ORDER BY m.sentAt DESC
-        """)
-    List<Message> findAllForUser(@Param("userId") Long userId);
-
-    long countByReceiverIdAndIsReadFalse(Long receiverId);
-
-    // Count messages sent by one user to another about a specific property
-    long countBySenderIdAndReceiverIdAndPropertyId(Long senderId, Long receiverId, Long propertyId);
-
-    // Check if landlord has ever replied in this conversation (property + two users)
-    @Query("""
-        SELECT COUNT(m) FROM Message m
-        WHERE m.property.id = :propertyId
-          AND m.sender.id = :landlordId
-          AND m.receiver.id = :studentId
-        """)
-    long countLandlordReplies(@Param("propertyId") Long propertyId,
-                              @Param("landlordId") Long landlordId,
-                              @Param("studentId") Long studentId);
+            UPDATE Message m SET m.read = true
+            WHERE m.conversation.id = :conversationId AND m.sender.id <> :userId AND m.read = false
+            """)
+    void markRead(@Param("conversationId") UUID conversationId, @Param("userId") UUID userId);
 }

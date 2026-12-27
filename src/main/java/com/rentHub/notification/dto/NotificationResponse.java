@@ -1,19 +1,19 @@
 package com.rentHub.notification.dto;
 
-import lombok.*;
-import java.time.LocalDateTime;
+import lombok.Builder;
+import lombok.Data;
 
-@Getter
-@Setter
-@NoArgsConstructor
-@AllArgsConstructor
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+@Data
 @Builder
 public class NotificationResponse {
-    private Long id;
+    private UUID id;
     private String title;
     private String message;
     private String type;
-    private Long referenceId;
+    private UUID referenceId;
     private boolean read;
     private LocalDateTime createdAt;
 }
