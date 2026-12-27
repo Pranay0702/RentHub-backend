@@ -23,6 +23,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.*;
 
 /** Finds listings for the public search and remembers what students look for. */
@@ -60,6 +61,20 @@ public class PropertySearchService {
             recordSearch(criteria, userEmail);
         }
         return propertyMapper.toPage(propertyRepository.findAll(matching(criteria, college), pageable), college);
+    }
+
+    @Transactional(readOnly = true)
+    public long count(PropertySearchCriteria criteria) {
+        return propertyRepository.count(matching(criteria, collegeOf(criteria)));
+    }
+
+    /** The newest matching homes listed after one moment and up to another. */
+    @Transactional(readOnly = true)
+    public Page<Property> findListedBetween(PropertySearchCriteria criteria, LocalDateTime after, LocalDateTime until,
+                                            int limit) {
+        return propertyRepository.findAll(
+                matching(criteria, collegeOf(criteria)).and(PropertySpecification.listedBetween(after, until)),
+                PageRequest.of(0, limit, Sort.by(Sort.Direction.DESC, "createdAt")));
     }
 
     /** Every open listing that fits the filters. */
