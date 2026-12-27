@@ -1,8 +1,10 @@
 package com.rentHub.auth.controller;
 
 import com.rentHub.auth.dto.AuthResponse;
+import com.rentHub.auth.dto.ForgotPasswordRequest;
 import com.rentHub.auth.dto.LoginRequest;
 import com.rentHub.auth.dto.RegisterRequest;
+import com.rentHub.auth.dto.ResetPasswordRequest;
 import com.rentHub.auth.service.AuthService;
 import com.rentHub.shared.dto.ApiResponse;
 import jakarta.validation.Valid;
@@ -32,16 +34,21 @@ public class AuthController {
     }
 
     @PostMapping("/forgot-password")
-    public ResponseEntity<?> forgotPassword(@RequestParam String email) {
-        authService.forgotPassword(email);
+    public ResponseEntity<?> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        authService.forgotPassword(request.getEmail());
         return ResponseEntity.ok(ApiResponse.success(
                 "If that email exists, a reset link has been sent.", null));
     }
 
     @PostMapping("/reset-password")
-    public ResponseEntity<?> resetPassword(@RequestParam String token,
-                                           @RequestParam String newPassword) {
-        authService.resetPassword(token, newPassword);
+    public ResponseEntity<?> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        authService.resetPassword(request.getToken(), request.getNewPassword());
         return ResponseEntity.ok(ApiResponse.success("Password reset successfully.", null));
+    }
+
+    /** Stateless JWT: client clears token after calling this. */
+    @PostMapping("/logout")
+    public ResponseEntity<?> logout() {
+        return ResponseEntity.ok(ApiResponse.success("Logged out successfully", null));
     }
 }
