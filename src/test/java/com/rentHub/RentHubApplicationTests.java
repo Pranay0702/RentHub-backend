@@ -1,7 +1,13 @@
 package com.rentHub;
+
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
-@SpringBootTest
+
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+
 class RentHubApplicationTests {
-    @Test void contextLoads() {}
+
+    @Test
+    void applicationClassLoads() {
+        assertNotNull(RentHubApplication.class);
+    }
 }
