@@ -2,21 +2,24 @@ package com.rentHub.property.controller;
 
 import com.rentHub.property.dto.PropertyRequest;
 import com.rentHub.property.dto.PropertyResponse;
+import com.rentHub.property.dto.PropertySearchCriteria;
 import com.rentHub.property.service.PropertyService;
 import com.rentHub.shared.dto.ApiResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.math.BigDecimal;
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequiredArgsConstructor
@@ -24,29 +27,32 @@ public class PropertyController {
 
     private final PropertyService propertyService;
 
-    // ========== PUBLIC ENDPOINTS ==========
-
-    @GetMapping("/api/properties")
+    @GetMapping({"/api/properties", "/api/properties/search"})
     public ResponseEntity<ApiResponse<Page<PropertyResponse>>> searchProperties(
-            @RequestParam(required = false) String city,
-            @RequestParam(required = false) String type,
-            @RequestParam(required = false) BigDecimal minPrice,
-            @RequestParam(required = false) BigDecimal maxPrice,
-            @RequestParam(required = false) String keyword,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "12") int size) {
-
-        Page<PropertyResponse> results = propertyService.searchProperties(
-                city, type, minPrice, maxPrice, keyword, page, size);
-        return ResponseEntity.ok(ApiResponse.success(results));
+            @ParameterObject @ModelAttribute PropertySearchCriteria criteria,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(ApiResponse.success(propertyService.searchProperties(
+                criteria, userDetails != null ? userDetails.getUsername() : null)));
     }
 
     @GetMapping("/api/properties/{id}")
-    public ResponseEntity<ApiResponse<PropertyResponse>> getProperty(@PathVariable Long id) {
-        return ResponseEntity.ok(ApiResponse.success(propertyService.getById(id)));
+    public ResponseEntity<ApiResponse<PropertyResponse>> getProperty(
+            @PathVariable UUID id,
+            @RequestParam(required = false) UUID collegeId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(ApiResponse.success(propertyService.getById(
+                id, collegeId, userDetails != null ? userDetails.getUsername() : null)));
     }
 
-    // ========== LANDLORD ENDPOINTS ==========
+    @PostMapping("/api/properties/{id}/view")
+    public ResponseEntity<ApiResponse<Void>> recordPropertyView(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        if (userDetails != null) {
+            propertyService.recordView(id, userDetails.getUsername());
+        }
+        return ResponseEntity.ok(ApiResponse.success("View recorded", null));
+    }
 
     @GetMapping("/api/landlord/properties")
     public ResponseEntity<ApiResponse<List<PropertyResponse>>> getMyListings(
@@ -55,50 +61,96 @@ public class PropertyController {
                 propertyService.getMyListings(userDetails.getUsername())));
     }
 
-    @PostMapping(value = "/api/landlord/properties",
-        consumes = {MediaType.MULTIPART_FORM_DATA_VALUE, MediaType.APPLICATION_JSON_VALUE})
+    @PreAuthorize("hasRole('LANDLORD')")
+    @PostMapping(value = {"/api/landlord/properties", "/api/properties"}, consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<ApiResponse<PropertyResponse>> createProperty(
-            @Valid @ModelAttribute PropertyRequest request,
+            @Valid @RequestBody PropertyRequest request,
             @AuthenticationPrincipal UserDetails userDetails) {
-        PropertyResponse created = propertyService.create(request, userDetails.getUsername());
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.success("Property created successfully", created));
+                .body(ApiResponse.success("Property created successfully",
+                        propertyService.create(request, userDetails.getUsername())));
     }
 
-    @PutMapping("/api/landlord/properties/{id}")
+    @PreAuthorize("hasRole('LANDLORD')")
+    @PutMapping({"/api/landlord/properties/{id}", "/api/properties/{id}"})
     public ResponseEntity<ApiResponse<PropertyResponse>> updateProperty(
-            @PathVariable Long id,
+            @PathVariable UUID id,
             @Valid @RequestBody PropertyRequest request,
             @AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(ApiResponse.success("Property updated",
                 propertyService.update(id, request, userDetails.getUsername())));
     }
 
-    @DeleteMapping("/api/landlord/properties/{id}")
+    @PreAuthorize("hasRole('LANDLORD')")
+    @DeleteMapping({"/api/landlord/properties/{id}", "/api/properties/{id}"})
     public ResponseEntity<ApiResponse<Void>> deleteProperty(
-            @PathVariable Long id,
+            @PathVariable UUID id,
             @AuthenticationPrincipal UserDetails userDetails) {
         propertyService.delete(id, userDetails.getUsername());
         return ResponseEntity.ok(ApiResponse.success("Property deleted", null));
     }
 
-    @PostMapping(value = "/api/landlord/properties/{id}/images",
-            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(value = "/api/landlord/properties/{id}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<PropertyResponse>> uploadImages(
-            @PathVariable Long id,
+            @PathVariable UUID id,
             @RequestParam("files") List<MultipartFile> files,
-            @RequestParam(defaultValue = "false") boolean is360,
             @AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(ApiResponse.success("Images uploaded",
-                propertyService.uploadImages(id, files, is360, userDetails.getUsername())));
+                propertyService.uploadImages(id, files, userDetails.getUsername())));
+    }
+
+    @PostMapping(value = "/api/landlord/properties/{id}/videos", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<PropertyResponse>> uploadVideo(
+            @PathVariable UUID id,
+            @RequestParam("file") MultipartFile file,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(ApiResponse.success("Video uploaded",
+                propertyService.uploadVideo(id, file, userDetails.getUsername())));
+    }
+
+    @PostMapping(value = "/api/landlord/properties/{id}/tours", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<PropertyResponse>> uploadTour(
+            @PathVariable UUID id,
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(required = false) String thumbnailUrl,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(ApiResponse.success("360 tour uploaded",
+                propertyService.uploadTour360(id, file, thumbnailUrl, userDetails.getUsername())));
     }
 
     @DeleteMapping("/api/landlord/properties/{id}/images/{imageId}")
     public ResponseEntity<ApiResponse<Void>> deleteImage(
-            @PathVariable Long id,
-            @PathVariable Long imageId,
+            @PathVariable UUID id,
+            @PathVariable UUID imageId,
             @AuthenticationPrincipal UserDetails userDetails) {
         propertyService.deleteImage(id, imageId, userDetails.getUsername());
         return ResponseEntity.ok(ApiResponse.success("Image deleted", null));
+    }
+
+    @PatchMapping("/api/landlord/properties/{id}/images/{imageId}/cover")
+    public ResponseEntity<ApiResponse<PropertyResponse>> setCoverImage(
+            @PathVariable UUID id,
+            @PathVariable UUID imageId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(ApiResponse.success("Cover image updated",
+                propertyService.setCoverImage(id, imageId, userDetails.getUsername())));
+    }
+
+    @DeleteMapping("/api/landlord/properties/{id}/tours/{tourId}")
+    public ResponseEntity<ApiResponse<Void>> deleteTour(
+            @PathVariable UUID id,
+            @PathVariable UUID tourId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        propertyService.deleteTour360(id, tourId, userDetails.getUsername());
+        return ResponseEntity.ok(ApiResponse.success("360 image deleted", null));
+    }
+
+    @DeleteMapping("/api/landlord/properties/{id}/videos/{videoId}")
+    public ResponseEntity<ApiResponse<Void>> deleteVideo(
+            @PathVariable UUID id,
+            @PathVariable UUID videoId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        propertyService.deleteVideo(id, videoId, userDetails.getUsername());
+        return ResponseEntity.ok(ApiResponse.success("Video deleted", null));
     }
 }

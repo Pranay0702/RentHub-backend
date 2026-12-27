@@ -1,6 +1,7 @@
 package com.rentHub.property.entity;
 
 import com.rentHub.auth.entity.User;
+import com.rentHub.shared.jpa.PostgresEnum;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -9,7 +10,10 @@ import org.hibernate.annotations.UpdateTimestamp;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 @Entity
 @Table(name = "properties")
@@ -17,8 +21,12 @@ import java.util.List;
 public class Property {
 
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "landlord_id", nullable = false)
+    private User landlord;
 
     @Column(nullable = false)
     private String title;
@@ -27,60 +35,121 @@ public class Property {
     private String description;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private PropertyType type;
+    @PostgresEnum
+    @Column(name = "property_type", nullable = false, columnDefinition = "property_type")
+    private PropertyType propertyType;
 
-    @Column(nullable = false, precision = 10, scale = 2)
-    private BigDecimal pricePerMonth;
+    @Column(name = "rent_amount", nullable = false, precision = 10, scale = 2)
+    private BigDecimal rentAmount;
 
-    // Location
-    @Column(nullable = false)
-    private String address;
+    @Column(name = "security_deposit", precision = 10, scale = 2)
+    private BigDecimal securityDeposit;
 
-    @Column(nullable = false)
     private String city;
+    private String area;
 
-    @Column(nullable = false)
-    private String district;
+    @Column(name = "full_address", columnDefinition = "TEXT")
+    private String fullAddress;
 
-    private Double latitude;
-    private Double longitude;
+    private BigDecimal latitude;
+    private BigDecimal longitude;
 
-    // Details
+    @Column(name = "total_rooms")
+    @Builder.Default
+    private Integer totalRooms = 0;
+
+    @Column(name = "available_rooms")
+    @Builder.Default
+    private Integer availableRooms = 0;
+
+    /** Bedrooms in the whole unit; independent of how many rooms are rented out separately. */
     private Integer bedrooms;
-    private Integer bathrooms;
-    private Double areaSqFt;
 
-    // Amenities stored as comma-separated string for simplicity
-    @Column(columnDefinition = "TEXT")
-    private String amenities;
+    @Column(name = "bathroom_count")
+    private Integer bathroomCount;
+
+    @Column(name = "area_sq_ft")
+    private Integer areaSqFt;
 
     @Enumerated(EnumType.STRING)
-    @Builder.Default
-    private PropertyStatus status = PropertyStatus.AVAILABLE;
+    @PostgresEnum
+    @Column(name = "furnishing_status", columnDefinition = "furnishing_status")
+    private FurnishingStatus furnishingStatus;
 
+    @Enumerated(EnumType.STRING)
+    @PostgresEnum
+    @Column(name = "availability_status", columnDefinition = "availability_status")
+    @Builder.Default
+    private AvailabilityStatus availabilityStatus = AvailabilityStatus.AVAILABLE;
+
+    @Enumerated(EnumType.STRING)
+    @PostgresEnum
+    @Column(name = "gender_preference", columnDefinition = "gender_preference")
+    @Builder.Default
+    private GenderPreference genderPreference = GenderPreference.ANY;
+
+    @Column(columnDefinition = "TEXT")
+    private String rules;
+
+    @Column(name = "is_active")
     @Builder.Default
     private boolean active = true;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "landlord_id", nullable = false)
-    private User landlord;
+    /** Removed by the landlord. Kept in the database because bookings and payments refer to it. */
+    @Column(name = "is_deleted")
+    @Builder.Default
+    private boolean deleted = false;
+
+    @Column(name = "admin_rejected")
+    @Builder.Default
+    private boolean adminRejected = false;
+
+    @Column(name = "admin_rejection_note", columnDefinition = "TEXT")
+    private String adminRejectionNote;
 
     @OneToMany(mappedBy = "property", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("cover DESC, uploadedAt ASC")
     @Builder.Default
     private List<PropertyImage> images = new ArrayList<>();
 
+    @OneToMany(mappedBy = "property", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private List<PropertyVideo> videos = new ArrayList<>();
+
+    @OneToMany(mappedBy = "property", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private List<PropertyTour360> tours360 = new ArrayList<>();
+
+    @ManyToMany
+    @JoinTable(
+            name = "property_amenity_mapping",
+            joinColumns = @JoinColumn(name = "property_id"),
+            inverseJoinColumns = @JoinColumn(name = "amenity_id")
+    )
+    @Builder.Default
+    private Set<Amenity> amenities = new HashSet<>();
+
     @CreationTimestamp
+    @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
     @UpdateTimestamp
+    @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
     public enum PropertyType {
-        ROOM, FLAT, APARTMENT, HOSTEL
+        ROOM, HOSTEL, APARTMENT, FLAT, HOUSE
     }
 
-    public enum PropertyStatus {
-        AVAILABLE, RENTED, UNAVAILABLE
+    public enum FurnishingStatus {
+        FURNISHED, SEMI_FURNISHED, UNFURNISHED
+    }
+
+    public enum AvailabilityStatus {
+        AVAILABLE, OCCUPIED, RESERVED
+    }
+
+    public enum GenderPreference {
+        MALE, FEMALE, ANY
     }
 }

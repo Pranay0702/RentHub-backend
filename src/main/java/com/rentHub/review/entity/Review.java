@@ -5,28 +5,25 @@ import com.rentHub.property.entity.Property;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
+
 import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Entity
-@Table(name = "reviews", uniqueConstraints = @UniqueConstraint(
-        columnNames = {"property_id", "user_id"}))
-@Getter
-@Setter
-@NoArgsConstructor
-@AllArgsConstructor
-@Builder
+@Table(name = "reviews")
+@Getter @Setter @NoArgsConstructor @AllArgsConstructor @Builder
 public class Review {
+
     @Id
-    @GeneratedValue
-            (strategy = GenerationType.IDENTITY)
-    private Long id;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "property_id", nullable = false)
     private Property property;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "user_id", nullable = false)
+    @JoinColumn(name = "reviewer_id", nullable = false)
     private User reviewer;
 
     @Column(nullable = false)
@@ -35,10 +32,7 @@ public class Review {
     @Column(columnDefinition = "TEXT")
     private String comment;
 
-    @Builder.Default
-    @Column(name = "is_verified_stay")
-    private boolean verifiedStay = false;
-
     @CreationTimestamp
+    @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 }

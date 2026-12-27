@@ -1,24 +1,24 @@
 package com.rentHub.favorite.dto;
 
-import lombok.*;
+import com.rentHub.property.dto.PropertyResponse;
+import lombok.Builder;
+import lombok.Data;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.UUID;
 
-@Getter
-@Setter
-@NoArgsConstructor
-@AllArgsConstructor
+@Data
 @Builder
 public class FavoriteResponse {
-    private Long id;
-    private Long propertyId;
+    private UUID id;
+    private UUID propertyId;
+    private PropertyResponse property;
+    private LocalDateTime createdAt;
+
+    /** Flattened for list UIs */
     private String propertyTitle;
     private String propertyAddress;
     private String propertyCity;
-    private BigDecimal pricePerMonth;
+    private java.math.BigDecimal pricePerMonth;
     private String primaryImageUrl;
-    private String propertyType;
-    private String propertyStatus;
-    private LocalDateTime savedAt;
 }
