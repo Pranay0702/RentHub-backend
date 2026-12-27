@@ -68,8 +68,8 @@ class BookingServiceTest {
     void setUp() {
         property = Property.builder().id(UUID.randomUUID()).title("Flat").rentAmount(new BigDecimal("5000"))
                 .landlord(landlord).build();
-        when(userRepository.findByEmail("s@test.com")).thenReturn(Optional.of(student));
-        when(userRepository.findByEmail("l@test.com")).thenReturn(Optional.of(landlord));
+        when(userRepository.getByEmail("s@test.com")).thenReturn(student);
+        when(userRepository.getByEmail("l@test.com")).thenReturn(landlord);
         when(propertyRepository.findByIdWithLock(property.getId())).thenReturn(Optional.of(property));
         when(bookingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
     }

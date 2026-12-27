@@ -50,7 +50,7 @@ public class MessageService {
         if (text.length() > MAX_LENGTH) {
             throw new BadRequestException("Messages can be at most " + MAX_LENGTH + " characters");
         }
-        User sender = getUser(senderEmail);
+        User sender = userRepository.getByEmail(senderEmail);
         User receiver = userRepository.findById(request.getReceiverId()).filter(User::isActive)
                 .orElseThrow(() -> new ResourceNotFoundException("Receiver not found"));
         if (sender.getId().equals(receiver.getId())) {
@@ -117,7 +117,7 @@ public class MessageService {
 
     @Transactional(readOnly = true)
     public List<MessageResponse> getMessagesWith(UUID otherUserId, String userEmail) {
-        User user = getUser(userEmail);
+        User user = userRepository.getByEmail(userEmail);
         return conversationRepository.findAllForUser(user.getId()).stream()
                 .filter(c -> other(c, user.getId()).getId().equals(otherUserId))
                 .flatMap(c -> messageRepository.findByConversation_IdOrderBySentAtAsc(c.getId()).stream())
@@ -128,7 +128,7 @@ public class MessageService {
 
     @Transactional(readOnly = true)
     public List<ConversationResponse> getMyConversations(String userEmail) {
-        User user = getUser(userEmail);
+        User user = userRepository.getByEmail(userEmail);
         return conversationRepository.findAllForUser(user.getId()).stream()
                 .map(c -> toConversationResponse(c, user.getId()))
                 .sorted(Comparator.comparing(MessageService::lastActivity).reversed())
@@ -137,22 +137,17 @@ public class MessageService {
 
     @Transactional(readOnly = true)
     public long getUnreadCount(String userEmail) {
-        return messageRepository.countUnreadForUser(getUser(userEmail).getId());
+        return messageRepository.countUnreadForUser(userRepository.getByEmail(userEmail).getId());
     }
 
     @Transactional
     public void markConversationRead(UUID conversationId, String userEmail) {
         getOwnConversation(conversationId, userEmail);
-        messageRepository.markRead(conversationId, getUser(userEmail).getId());
-    }
-
-    private User getUser(String email) {
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        messageRepository.markRead(conversationId, userRepository.getByEmail(userEmail).getId());
     }
 
     private Conversation getOwnConversation(UUID id, String email) {
-        User user = getUser(email);
+        User user = userRepository.getByEmail(email);
         Conversation c = conversationRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Conversation not found"));
         if (!c.getStudent().getId().equals(user.getId()) && !c.getLandlord().getId().equals(user.getId())) {

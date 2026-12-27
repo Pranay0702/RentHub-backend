@@ -6,7 +6,6 @@ import com.rentHub.auth.entity.StudentProfile;
 import com.rentHub.auth.entity.User;
 import com.rentHub.auth.repository.StudentProfileRepository;
 import com.rentHub.auth.repository.UserRepository;
-import com.rentHub.shared.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,8 +19,7 @@ public class StudentProfileService {
 
     @Transactional(readOnly = true)
     public StudentProfileResponse getMyProfile(String email) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        User user = userRepository.getByEmail(email);
         StudentProfile profile = studentProfileRepository.findByUser_Id(user.getId())
                 .orElse(StudentProfile.builder().user(user).build());
         return toResponse(profile);
@@ -29,8 +27,7 @@ public class StudentProfileService {
 
     @Transactional
     public StudentProfileResponse updateMyProfile(String email, StudentProfileRequest request) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        User user = userRepository.getByEmail(email);
         StudentProfile profile = studentProfileRepository.findByUser_Id(user.getId())
                 .orElse(StudentProfile.builder().user(user).build());
 

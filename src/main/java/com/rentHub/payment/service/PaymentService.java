@@ -1,9 +1,9 @@
 package com.rentHub.payment.service;
 
-import com.rentHub.auth.entity.User;
 import com.rentHub.auth.repository.UserRepository;
 import com.rentHub.booking.entity.Booking;
 import com.rentHub.booking.repository.BookingRepository;
+import com.rentHub.notification.entity.NotificationType;
 import com.rentHub.notification.service.NotificationService;
 import com.rentHub.payment.dto.PaymentInitiationResponse;
 import com.rentHub.payment.dto.PaymentResponse;
@@ -146,13 +146,13 @@ public class PaymentService {
 
     @Transactional(readOnly = true)
     public List<PaymentResponse> getMyPayments(String email) {
-        return paymentRepository.findByPayer_IdOrderByCreatedAtDesc(getUser(email).getId())
+        return paymentRepository.findByPayer_IdOrderByCreatedAtDesc(userRepository.getByEmail(email).getId())
                 .stream().map(this::toResponse).toList();
     }
 
     @Transactional(readOnly = true)
     public List<PaymentResponse> getLandlordPayments(String email) {
-        return paymentRepository.findByBooking_Property_Landlord_IdOrderByCreatedAtDesc(getUser(email).getId())
+        return paymentRepository.findByBooking_Property_Landlord_IdOrderByCreatedAtDesc(userRepository.getByEmail(email).getId())
                 .stream().map(this::toResponse).toList();
     }
 
@@ -211,7 +211,7 @@ public class PaymentService {
         notificationService.notify(payment.getPayer(), "Payment successful",
                 "Your payment of Rs. " + payment.getAmount().toPlainString() + " via " + method
                         + " for \"" + booking.getProperty().getTitle() + "\" was received.",
-                "PAYMENT_SUCCESS", payment.getId());
+                NotificationType.PAYMENT_SUCCESS, payment.getId());
         notificationService.notifyPaymentReceived(booking.getProperty().getLandlord(),
                 payment.getPayer().getFullName(), booking.getProperty().getTitle(),
                 payment.getAmount(), method, payment.getId());
@@ -250,11 +250,6 @@ public class PaymentService {
     private Payment getPayment(UUID id) {
         return paymentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found"));
-    }
-
-    private User getUser(String email) {
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
     }
 
     private PaymentResponse toResponse(Payment p) {

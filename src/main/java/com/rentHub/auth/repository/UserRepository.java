@@ -1,6 +1,7 @@
 package com.rentHub.auth.repository;
 
 import com.rentHub.auth.entity.User;
+import com.rentHub.shared.exception.ResourceNotFoundException;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -21,6 +22,12 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     default Optional<User> findByEmail(String email) {
         return findByExactEmail(email).or(() -> findFirstByEmailIgnoreCaseOrderByCreatedAtAsc(email));
     }
+
+    /** For the signed-in user, whose account is expected to exist. */
+    default User getByEmail(String email) {
+        return findByEmail(email).orElseThrow(() -> new ResourceNotFoundException("User not found"));
+    }
+
     Optional<User> findByResetToken(String resetToken);
     boolean existsByEmailIgnoreCase(String email);
 

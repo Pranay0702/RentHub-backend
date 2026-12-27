@@ -9,7 +9,7 @@ import com.rentHub.favorite.entity.Favorite;
 import com.rentHub.favorite.repository.FavoriteRepository;
 import com.rentHub.property.dto.PropertyResponse;
 import com.rentHub.property.repository.PropertyRepository;
-import com.rentHub.property.service.PropertyService;
+import com.rentHub.property.service.PropertyMapper;
 import com.rentHub.shared.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -26,12 +26,11 @@ public class FavoriteService {
     private final FavoriteRepository favoriteRepository;
     private final UserRepository userRepository;
     private final PropertyRepository propertyRepository;
-    private final PropertyService propertyService;
+    private final PropertyMapper propertyMapper;
 
     @Transactional
     public boolean toggle(UUID propertyId, String email) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        User user = userRepository.getByEmail(email);
         return favoriteRepository.findByUser_IdAndProperty_Id(user.getId(), propertyId)
                 .map(fav -> {
                     favoriteRepository.delete(fav);
@@ -47,19 +46,17 @@ public class FavoriteService {
 
     @Transactional(readOnly = true)
     public boolean isFavorite(UUID propertyId, String email) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        User user = userRepository.getByEmail(email);
         return favoriteRepository.existsByUser_IdAndProperty_Id(user.getId(), propertyId);
     }
 
     @Transactional(readOnly = true)
     public List<FavoriteResponse> getMyFavorites(String email) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        User user = userRepository.getByEmail(email);
         List<Favorite> favorites = favoriteRepository.findByUser_IdOrderByCreatedAtDesc(user.getId()).stream()
                 .filter(f -> f.getProperty().isActive() && !f.getProperty().isDeleted())
                 .toList();
-        Map<UUID, PropertyResponse> listings = propertyService
+        Map<UUID, PropertyResponse> listings = propertyMapper
                 .toResponses(favorites.stream().map(Favorite::getProperty).toList(), null).stream()
                 .collect(Collectors.toMap(PropertyResponse::getId, Function.identity()));
         return favorites.stream()
@@ -68,7 +65,7 @@ public class FavoriteService {
                     String imageUrl = null;
                     if (prop.getImages() != null && !prop.getImages().isEmpty()) {
                         imageUrl = prop.getImages().stream()
-                                .filter(img -> img.isPrimary() || img.isCover())
+                                .filter(PropertyResponse.ImageDto::isCover)
                                 .findFirst()
                                 .map(PropertyResponse.ImageDto::getImageUrl)
                                 .orElse(prop.getImages().get(0).getImageUrl());
@@ -79,9 +76,9 @@ public class FavoriteService {
                             .property(prop)
                             .createdAt(f.getCreatedAt())
                             .propertyTitle(prop.getTitle())
-                            .propertyAddress(prop.getAddress() != null ? prop.getAddress() : prop.getFullAddress())
+                            .propertyAddress(prop.getAddress())
                             .propertyCity(prop.getCity())
-                            .pricePerMonth(prop.getPricePerMonth() != null ? prop.getPricePerMonth() : prop.getRentAmount())
+                            .pricePerMonth(prop.getPricePerMonth())
                             .primaryImageUrl(imageUrl)
                             .build();
                 })
@@ -90,16 +87,14 @@ public class FavoriteService {
 
     @Transactional
     public void remove(UUID propertyId, String email) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        User user = userRepository.getByEmail(email);
         favoriteRepository.findByUser_IdAndProperty_Id(user.getId(), propertyId)
                 .ifPresent(favoriteRepository::delete);
     }
 
     @Transactional(readOnly = true)
     public List<UUID> getMyFavoriteIds(String email) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        User user = userRepository.getByEmail(email);
         return favoriteRepository.findPropertyIdsByUserId(user.getId());
     }
 }

@@ -19,7 +19,6 @@ import com.rentHub.payment.entity.Payment;
 import com.rentHub.payment.repository.PaymentRepository;
 import com.rentHub.property.entity.Property;
 import com.rentHub.property.repository.PropertyRepository;
-import com.rentHub.shared.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,8 +44,7 @@ public class AnalyticsService {
 
     @Transactional(readOnly = true)
     public StudentAnalyticsResponse getStudentAnalytics(String studentEmail) {
-        var student = userRepository.findByEmail(studentEmail)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        var student = userRepository.getByEmail(studentEmail);
 
         var bookings = bookingRepository.findByStudent_IdOrderByCreatedAtDesc(student.getId());
         long pending = bookings.stream()
@@ -71,8 +69,7 @@ public class AnalyticsService {
 
     @Transactional(readOnly = true)
     public LandlordAnalyticsResponse getLandlordAnalytics(String landlordEmail) {
-        var landlord = userRepository.findByEmail(landlordEmail)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        var landlord = userRepository.getByEmail(landlordEmail);
 
         UUID id = landlord.getId();
         long monthlyRent = bookingRepository.findByProperty_Landlord_IdOrderByCreatedAtDesc(id).stream()

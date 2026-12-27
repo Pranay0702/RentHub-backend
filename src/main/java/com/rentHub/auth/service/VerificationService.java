@@ -33,7 +33,7 @@ public class VerificationService {
 
     @Transactional
     public VerificationResponse submit(String email, String documentType, MultipartFile document) {
-        User user = getUser(email);
+        User user = userRepository.getByEmail(email);
         if (user.getRole() == User.Role.ADMIN) {
             throw new BadRequestException("Administrators do not need verification");
         }
@@ -66,7 +66,7 @@ public class VerificationService {
 
     @Transactional(readOnly = true)
     public VerificationResponse getMyStatus(String email) {
-        return getStatus(getUser(email));
+        return getStatus(userRepository.getByEmail(email));
     }
 
     public VerificationResponse getStatus(User user) {
@@ -84,11 +84,6 @@ public class VerificationService {
         VerificationRequest request = verificationRequestRepository.findById(requestId)
                 .orElseThrow(() -> new ResourceNotFoundException("Verification request not found"));
         return fileStorageService.loadPrivate(request.getDocumentUrl());
-    }
-
-    private User getUser(String email) {
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
     }
 
     private VerificationResponse toResponse(VerificationRequest r) {

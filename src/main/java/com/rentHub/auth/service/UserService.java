@@ -50,7 +50,7 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public UserProfileResponse getMyProfile(String email) {
-        User user = getByEmail(email);
+        User user = userRepository.getByEmail(email);
         return toResponse(user, user);
     }
 
@@ -58,12 +58,12 @@ public class UserService {
     public UserProfileResponse getProfile(UUID userId, String viewerEmail) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        return toResponse(user, getByEmail(viewerEmail));
+        return toResponse(user, userRepository.getByEmail(viewerEmail));
     }
 
     @Transactional
     public UserProfileResponse updateProfile(String email, ProfileUpdateRequest request) {
-        User user = getByEmail(email);
+        User user = userRepository.getByEmail(email);
         if (request.getFullName() != null && !request.getFullName().isBlank()) {
             user.setFullName(request.getFullName().trim());
         }
@@ -82,7 +82,7 @@ public class UserService {
 
     @Transactional
     public String changePassword(String email, ChangePasswordRequest request) {
-        User user = getByEmail(email);
+        User user = userRepository.getByEmail(email);
         if (!passwordEncoder.matches(request.getCurrentPassword(), user.getPasswordHash())) {
             throw new BadRequestException("Current password is incorrect");
         }
@@ -105,7 +105,7 @@ public class UserService {
                                 Function<User, String> current, BiConsumer<User, String> change) {
         String url = fileStorageService.store(file, FileStorageService.Category.PROFILES);
         String old = transaction.execute(status -> {
-            User user = getByEmail(email);
+            User user = userRepository.getByEmail(email);
             String previous = current.apply(user);
             change.accept(user, url);
             userRepository.save(user);
@@ -113,11 +113,6 @@ public class UserService {
         });
         fileStorageService.deleteFile(old);
         return url;
-    }
-
-    private User getByEmail(String email) {
-        return userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
     }
 
     /** Landlords publish a contact number; a student's number is only for landlords they have a booking with. */
