@@ -3,18 +3,22 @@ package com.rentHub.review.repository;
 import com.rentHub.review.entity.Review;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
-public interface ReviewRepository extends JpaRepository<Review, Long> {
-    List<Review> findByPropertyIdOrderByCreatedAtDesc(Long propertyId);
+@Repository
+public interface ReviewRepository extends JpaRepository<Review, UUID> {
+
+    List<Review> findByProperty_IdOrderByCreatedAtDesc(UUID propertyId);
+
+    Optional<Review> findByProperty_IdAndReviewer_Id(UUID propertyId, UUID reviewerId);
 
     @Query("SELECT AVG(r.rating) FROM Review r WHERE r.property.id = :propertyId")
-    Double getAverageRating(@Param("propertyId") Long propertyId);
+    Double averageRatingByPropertyId(UUID propertyId);
 
-    @Query("SELECT COUNT(r) > 0 FROM Review r WHERE r.property.id = :propertyId AND r.reviewer.id = :reviewerId")
-    boolean existsByPropertyIdAndReviewerId(@Param("propertyId") Long propertyId, @Param("reviewerId") Long reviewerId);
-//    boolean existsByPropertyIdAndReviewerEmail(Long propertyId, Long reviewerId);
-//    boolean existsByPropertyIdAndReviewerId(Long propertyId, Long reviewerId);
+    @Query("SELECT AVG(r.rating) FROM Review r WHERE r.property.landlord.id = :landlordId")
+    Double averageRatingByLandlordId(UUID landlordId);
 }

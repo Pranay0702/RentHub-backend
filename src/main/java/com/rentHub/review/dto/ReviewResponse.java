@@ -1,20 +1,19 @@
 package com.rentHub.review.dto;
 
-import lombok.*;
-import java.time.LocalDateTime;
+import lombok.Builder;
+import lombok.Data;
 
-@Getter
-@Setter
-@NoArgsConstructor
-@AllArgsConstructor
+import java.time.LocalDateTime;
+import java.util.UUID;
+
+@Data
 @Builder
 public class ReviewResponse {
-    private Long id;
-    private Long propertyId;
-    private Long reviewerId;
+    private UUID id;
+    private UUID propertyId;
+    private UUID reviewerId;
     private String reviewerName;
     private Integer rating;
     private String comment;
-    private boolean verifiedStay;
     private LocalDateTime createdAt;
 }
