@@ -2,10 +2,10 @@ package com.rentHub.payment.gateway;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.rentHub.payment.entity.PaymentMethod;
 import com.rentHub.shared.exception.BadRequestException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -18,7 +18,6 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -32,17 +31,13 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Component
-public class EsewaGateway {
+public class EsewaGateway implements PaymentGateway {
 
     private static final String SIGNED_FIELDS = "total_amount,transaction_uuid,product_code";
     private static final TypeReference<Map<String, Object>> JSON_MAP = new TypeReference<>() {};
 
-    public enum Outcome { PAID, FAILED, PENDING }
-
-    public record StatusResult(Outcome outcome, String referenceId) {}
-
     private final ObjectMapper objectMapper;
-    private final RestClient http;
+    private final RestClient http = GatewayHttp.create();
     private final boolean enabled;
     private final String productCode;
     private final String secretKey;
@@ -61,17 +56,27 @@ public class EsewaGateway {
         this.secretKey = secretKey;
         this.formUrl = formUrl;
         this.statusUrl = statusUrl;
-        var factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(Duration.ofSeconds(5));
-        factory.setReadTimeout(Duration.ofSeconds(10));
-        this.http = RestClient.builder().requestFactory(factory).build();
     }
 
-    public String formUrl() {
-        if (!enabled) {
-            throw new BadRequestException("eSewa payments are not available at the moment");
-        }
-        return formUrl;
+    @Override
+    public PaymentMethod method() {
+        return PaymentMethod.ESEWA;
+    }
+
+    @Override
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    @Override
+    public boolean isTestMode() {
+        return "EPAYTEST".equals(productCode);
+    }
+
+    @Override
+    public Checkout start(Order order, String returnUrl) {
+        return new Checkout(formUrl, buildForm(order.amount(), order.reference(),
+                returnUrl + "/success", returnUrl + "/failure?payment=" + order.paymentId()), null);
     }
 
     public Map<String, String> buildForm(BigDecimal amount, String transactionId, String successUrl, String failureUrl) {
@@ -112,8 +117,10 @@ public class EsewaGateway {
         return fields.get("transaction_uuid");
     }
 
-    /** Asks eSewa what happened. Empty when eSewa could not be reached. */
-    public Optional<StatusResult> checkStatus(String transactionId, BigDecimal amount) {
+    @Override
+    public Optional<Outcome> checkStatus(Order order) {
+        String transactionId = order.reference();
+        BigDecimal amount = order.amount();
         var uri = UriComponentsBuilder.fromUriString(statusUrl)
                 .queryParam("product_code", productCode)
                 .queryParam("total_amount", format(amount))
@@ -127,12 +134,10 @@ public class EsewaGateway {
             return Optional.empty();
         }
         String status = String.valueOf(body.get("status"));
-        String reference = body.get("ref_id") != null ? body.get("ref_id").toString() : null;
         return Optional.of(switch (status) {
-            case "COMPLETE" -> new StatusResult(
-                    matches(body, transactionId, amount) ? Outcome.PAID : Outcome.PENDING, reference);
-            case "CANCELED", "NOT_FOUND", "FULL_REFUND" -> new StatusResult(Outcome.FAILED, reference);
-            default -> new StatusResult(Outcome.PENDING, reference); // PENDING, AMBIGUOUS, PARTIAL_REFUND
+            case "COMPLETE" -> matches(body, transactionId, amount) ? Outcome.PAID : Outcome.PENDING;
+            case "CANCELED", "NOT_FOUND", "FULL_REFUND" -> Outcome.FAILED;
+            default -> Outcome.PENDING; // PENDING, AMBIGUOUS, PARTIAL_REFUND
         });
     }
 

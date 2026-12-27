@@ -8,6 +8,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -24,6 +25,16 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     Optional<Payment> findFirstByBooking_IdAndMonthNumberOrderByCreatedAtDesc(UUID bookingId, Integer monthNumber);
 
     Optional<Payment> findFirstByTransactionReference(String transactionReference);
+
+    Optional<Payment> findFirstByGatewayReference(String gatewayReference);
+
+    /** Online payments the student started but nobody has heard the result of. */
+    @Query("""
+            SELECT p.id FROM Payment p
+            WHERE p.paymentStatus = :status AND p.paymentMethod IN :methods AND p.createdAt BETWEEN :from AND :to
+            """)
+    List<UUID> findIdsStartedBetween(@Param("status") PaymentStatus status, @Param("methods") List<String> methods,
+                                     @Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
     @Query("SELECT p.booking.id FROM Payment p WHERE p.id = :id")
     Optional<UUID> findBookingIdById(@Param("id") UUID id);
