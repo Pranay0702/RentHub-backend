@@ -20,5 +20,6 @@ public enum NotificationType {
     TENANCY_NOTICE,
     TENANCY_ENDED,
     LEASE_SIGNED,
-    NEW_MATCHES
+    NEW_MATCHES,
+    VISIT
 }

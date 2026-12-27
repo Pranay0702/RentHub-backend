@@ -77,6 +77,15 @@ public class EmailService {
                         + "/student/saved-searches\n\nThe RentHub Team");
     }
 
+    @Async
+    public void sendVisitUpdate(String to, String name, String title, String message, String page) {
+        if (!isMailConfigured()) {
+            return;
+        }
+        send(to, "RentHub - " + title,
+                "Dear " + name + ",\n\n" + message + "\n\nSee your visits: " + siteUrl + page + "\n\nThe RentHub Team");
+    }
+
     private void send(String to, String subject, String text) {
         try {
             SimpleMailMessage message = new SimpleMailMessage();

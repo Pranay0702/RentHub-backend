@@ -16,6 +16,7 @@ import com.rentHub.property.repository.*;
 import com.rentHub.shared.exception.BadRequestException;
 import com.rentHub.shared.exception.ResourceNotFoundException;
 import com.rentHub.shared.exception.UnauthorizedException;
+import com.rentHub.visit.service.VisitService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
@@ -41,6 +42,7 @@ public class PropertyService {
     private final BookingRepository bookingRepository;
     private final NotificationService notificationService;
     private final PropertyMapper propertyMapper;
+    private final VisitService visitService;
 
     @Cacheable(value = "amenities", sync = true)
     @Transactional(readOnly = true)
@@ -129,6 +131,7 @@ public class PropertyService {
         property.setActive(false);
         property.setDeleted(true);
         propertyRepository.save(property);
+        visitService.cancelAllFor(property);
     }
 
     @Transactional(readOnly = true)
@@ -145,6 +148,7 @@ public class PropertyService {
         property.setActive(false);
         property.setAdminRejected(true);
         property.setAdminRejectionNote(note != null && !note.isBlank() ? note.trim() : null);
+        visitService.cancelAllFor(property);
         notificationService.notifyPropertyRejectedByAdmin(
                 property.getLandlord(), property.getTitle(), note, property.getId());
         return propertyMapper.toResponse(propertyRepository.save(property), null, false);
