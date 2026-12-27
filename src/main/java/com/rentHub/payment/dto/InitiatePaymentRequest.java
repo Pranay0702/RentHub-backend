@@ -15,7 +15,7 @@ public class InitiatePaymentRequest {
     /** The month the student saw on screen. Refused if it was paid in the meantime. */
     private Integer monthNumber;
 
-    /** CASH or ESEWA */
+    /** CASH, ESEWA or KHALTI */
     @NotBlank(message = "Payment method is required")
     @Size(max = 20)
     private String paymentMethod;

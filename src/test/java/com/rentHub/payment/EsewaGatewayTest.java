@@ -2,7 +2,8 @@ package com.rentHub.payment;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.rentHub.payment.gateway.EsewaGateway;
-import com.rentHub.payment.gateway.EsewaGateway.Outcome;
+import com.rentHub.payment.gateway.PaymentGateway.Order;
+import com.rentHub.payment.gateway.PaymentGateway.Outcome;
 import com.rentHub.shared.exception.BadRequestException;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterEach;
@@ -18,6 +19,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -45,6 +47,10 @@ class EsewaGatewayTest {
     @AfterEach
     void stop() {
         server.stop(0);
+    }
+
+    private static Order order(BigDecimal amount) {
+        return new Order(UUID.randomUUID(), "RH-1", null, amount, "Rent");
     }
 
     private static String hmac(String message) throws Exception {
@@ -85,18 +91,18 @@ class EsewaGatewayTest {
     @CsvSource({"COMPLETE,PAID", "PENDING,PENDING", "AMBIGUOUS,PENDING", "NOT_FOUND,FAILED", "CANCELED,FAILED"})
     void status_isMapped(String status, Outcome expected) {
         reply = "{\"status\":\"" + status + "\",\"transaction_uuid\":\"RH-1\",\"total_amount\":\"1,000.0\",\"ref_id\":\"A1\"}";
-        assertEquals(expected, gateway.checkStatus("RH-1", new BigDecimal("1000.00")).orElseThrow().outcome());
+        assertEquals(expected, gateway.checkStatus(order(new BigDecimal("1000.00"))).orElseThrow());
     }
 
     @Test
     void status_differentAmount_isNeverPaid() {
         reply = "{\"status\":\"COMPLETE\",\"transaction_uuid\":\"RH-1\",\"total_amount\":10.0}";
-        assertEquals(Outcome.PENDING, gateway.checkStatus("RH-1", new BigDecimal("1000")).orElseThrow().outcome());
+        assertEquals(Outcome.PENDING, gateway.checkStatus(order(new BigDecimal("1000"))).orElseThrow());
     }
 
     @Test
     void status_unreachable_isUnknown() {
         server.stop(0);
-        assertTrue(gateway.checkStatus("RH-1", BigDecimal.TEN).isEmpty());
+        assertTrue(gateway.checkStatus(order(BigDecimal.TEN)).isEmpty());
     }
 }

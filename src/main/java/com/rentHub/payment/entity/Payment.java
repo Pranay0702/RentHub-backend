@@ -48,6 +48,10 @@ public class Payment {
     @Column(name = "transaction_reference")
     private String transactionReference;
 
+    /** The provider's own id for this payment, e.g. Khalti's pidx. */
+    @Column(name = "gateway_reference")
+    private String gatewayReference;
+
     @Column(name = "paid_at")
     private LocalDateTime paidAt;
 

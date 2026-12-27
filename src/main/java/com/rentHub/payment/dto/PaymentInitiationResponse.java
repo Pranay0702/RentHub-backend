@@ -9,7 +9,8 @@ import java.util.Map;
 @Builder
 public class PaymentInitiationResponse {
     private PaymentResponse payment;
-    /** eSewa only: the browser posts {@link #formFields} to this address. */
-    private String formUrl;
+    /** Online payments only: where the browser goes next. */
+    private String checkoutUrl;
+    /** Posted to {@link #checkoutUrl} as a form (eSewa). Null when it is a normal link (Khalti). */
     private Map<String, String> formFields;
 }
