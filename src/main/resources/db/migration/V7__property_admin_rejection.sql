@@ -1,0 +1,2 @@
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS admin_rejected BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE properties ADD COLUMN IF NOT EXISTS admin_rejection_note TEXT;
