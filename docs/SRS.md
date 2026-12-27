@@ -66,7 +66,7 @@ flowchart LR
 | Part | Requirement |
 |---|---|
 | Client | A current version of Chrome, Firefox, Edge or Safari |
-| API | Java 21, Spring Boot 3.3 |
+| API | Java 21, Spring Boot 3.5 |
 | Database | PostgreSQL |
 | Web app | React 19, built with Vite 8 |
 
@@ -116,12 +116,12 @@ flowchart LR
 
 | Category | Requirement | How it is addressed | Evidence |
 |---|---|---|---|
-| Performance | API responses within 2 seconds under normal load | Paged search | Not load tested |
-| Security | Passwords hashed with BCrypt, tokens expire after 24 hours | BCrypt, 24-hour JWT, rate-limited login, private storage for identity documents | Set in the code |
+| Performance | API responses within 2 seconds under normal load | Paged search, batched queries, indexes, cache, compressed responses | [Load test](../README.md#load-test): no failed requests at 1,000 connections. Typical search took 0.13 s at 100 connections. At 1,000, the slowest 1% took 3.7 s or more |
+| Security | Passwords hashed with BCrypt, tokens expire after 24 hours | BCrypt, 24-hour JWT that ends when the password changes, request limits, checked uploads, private storage for identity documents | 88 scripted attack checks passed on a local copy |
 | Usability | Responsive on Chrome, Firefox, Edge and Safari | Responsive layout for phones and desktops | Tested in Chrome |
 | Reliability | 99% uptime during demonstration and evaluation | Database locking on bookings and payments, scheduled jobs catch up after a restart | Uptime not measured |
 | Scalability | Schema and API can grow with new roles and property types | Feature modules, versioned Flyway migrations | By design |
-| Maintainability | Modular packages and consistent naming | One package per feature, 44 unit tests | `./mvnw test` |
+| Maintainability | Modular packages and consistent naming | One package per feature, 48 unit tests | `./mvnw test` |
 
 ## 5. Use cases
 

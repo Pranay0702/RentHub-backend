@@ -12,7 +12,7 @@ REST API for RentHub, a rental platform for students in Nepal. Students find roo
 
 ## Features
 
-- **Accounts:** student, landlord and admin roles, JWT login, password reset by email, rate-limited login
+- **Accounts:** student, landlord and admin roles, JWT login, password reset by email
 - **Listings:** photos, 360° tours, video, separate rooms, amenities, house rules and renting terms
 - **Search:** city, type, price, bedrooms, furnishing, amenities, distance to a college, or an area of the map
 - **Bookings:** request, approve, reject, cancel and vacate notice, with locking so one room cannot be booked twice
@@ -26,8 +26,8 @@ REST API for RentHub, a rental platform for students in Nepal. Students find roo
 ```mermaid
 flowchart TB
     B["Web browser<br/>React 19 app"]
-    subgraph API["RentHub API, Spring Boot 3.3"]
-        F["Security<br/>JWT, roles, login rate limit"]
+    subgraph API["RentHub API, Spring Boot 3.5"]
+        F["Security<br/>JWT, roles, rate limits"]
         C["Controllers<br/>REST endpoints"]
         V["Services<br/>business rules"]
         P["Repositories<br/>Spring Data JPA"]
@@ -367,6 +367,39 @@ flowchart LR
     E --> A
 ```
 
+## Performance and security
+
+### Load test
+
+Measured with 5,000 listings, 2,000 users and 100 simultaneous connections on an Apple M1 laptop that also ran the database and the load generator.
+
+| Request | Before (per second) | After (per second) |
+|---|---|---|
+| Search | 102 | 706 |
+| Keyword search | 114 | 502 |
+| Map area | 30 | 478 |
+| Distance to a college | 0, timed out | 601 |
+
+Mixed browsing traffic after the changes:
+
+| Simultaneous connections | Requests per second | Failed requests |
+|---|---|---|
+| 100 | 1,439 | 0 |
+| 500 | 1,214 | 0 |
+| 1,000 | 901 | 0 |
+
+At 1,000 connections the slowest 1% of requests took 3.7 seconds or more. A small hosting plan will handle less than this.
+
+The gains come from loading related data in batches, database indexes, a 60-second cache for shared lists, calculating college distance in SQL, compressed responses and virtual threads.
+
+### Protection
+
+- Passwords are hashed with BCrypt, and changing one signs out every other session
+- Each address has a limit on logins and on requests per minute
+- Every upload is checked by content. Photos are saved again as new JPEG files, which removes hidden data such as GPS position
+- Identity documents and leases are only sent to people allowed to see them
+- Users can only read and change their own bookings, payments, leases and messages
+
 ## Project in numbers
 
 ### API endpoints by module
@@ -374,10 +407,10 @@ flowchart LR
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#0f766e"}}}}%%
 xychart-beta horizontal
-    title "102 API endpoints"
+    title "103 API endpoints"
     x-axis [Property, Auth, Admin, Booking, Messaging, Notification, Payment, Favourite, Lease, Roommate, Analytics, College, Recommendation, Review, Report]
     y-axis "Endpoints" 0 --> 20
-    bar [20, 17, 14, 10, 6, 6, 6, 5, 4, 4, 3, 2, 2, 2, 1]
+    bar [20, 17, 14, 10, 6, 6, 6, 5, 4, 4, 4, 2, 2, 2, 1]
 ```
 
 ### Unit tests by area
@@ -385,12 +418,12 @@ xychart-beta horizontal
 ```mermaid
 %%{init: {"theme": "base", "themeVariables": {"pie1": "#5eead4", "pie2": "#fdba74", "pie3": "#93c5fd", "pie4": "#c4b5fd", "pie5": "#fda4af", "pie6": "#d1d5db"}}}%%
 pie showData
-    title 44 unit tests
+    title 48 unit tests
     "Bookings" : 13
     "eSewa" : 10
     "Payments" : 9
-    "Accounts" : 7
-    "File storage" : 4
+    "Accounts" : 10
+    "File storage" : 5
     "Application start" : 1
 ```
 
@@ -415,7 +448,7 @@ gantt
 
 ## Built with
 
-Java 21, Spring Boot 3.3, Spring Security, Spring Data JPA, PostgreSQL, Flyway, OpenPDF, springdoc OpenAPI, JUnit 5 and Mockito.
+Java 21, Spring Boot 3.5, Spring Security, Spring Data JPA, PostgreSQL, Flyway, Caffeine, Thumbnailator, OpenPDF, springdoc OpenAPI, JUnit 5 and Mockito.
 
 ## Getting started
 
@@ -451,7 +484,24 @@ These are read from `.env`, which is never committed. [.env.example](.env.exampl
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Creates this admin at start-up if the email is not registered |
 | `MAIL_USERNAME`, `MAIL_PASSWORD` | Gmail address and app password. If empty, reset links are written to the log |
 | `SEED_DEMO_DATA` | `true` loads demo users and listings |
+| `DB_POOL_SIZE` | Database connections kept open. Default: 20 |
+| `API_RATE_LIMIT`, `API_WRITE_LIMIT` | Requests one address may send per minute: all requests (600) and changes (120) |
+| `SWAGGER_ENABLED` | `false` hides the API documentation page |
+| `SPRING_PROFILES_ACTIVE` | `prod` on a public server, see [going live](#going-live) |
 | `ESEWA_*` | eSewa merchant details. The defaults use the eSewa sandbox, which takes test money only |
+
+## Going live
+
+Set `SPRING_PROFILES_ACTIVE=prod` on the server. This hides the API documentation and keeps password reset links out of the log. The API then refuses to start if it finds:
+
+- the example `JWT_SECRET`, or an empty database password
+- a `FRONTEND_URL` that is not `https`
+- `localhost` or `*` in `ALLOWED_ORIGINS`
+- demo data switched on
+
+It also logs a warning while eSewa is in test mode or no mail account is set.
+
+The server must be behind a proxy that provides `https`, such as the one included with most hosting services. Keep `uploads/` and `private-uploads/` on a disk that survives restarts.
 
 ## Tests
 
