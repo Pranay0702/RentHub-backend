@@ -147,6 +147,10 @@ public class NotificationService {
                 NotificationType.NEW_MATCHES, savedSearchId);
     }
 
+    public void notifyVisit(User user, String title, String message, UUID visitId) {
+        notify(user, title, message, NotificationType.VISIT, visitId);
+    }
+
     public void notifyNewMessage(User receiver, String senderName, String propertyTitle, UUID messageId) {
         notify(receiver, "New Message",
                 senderName + " sent you a message"
