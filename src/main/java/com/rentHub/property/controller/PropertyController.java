@@ -112,10 +112,9 @@ public class PropertyController {
     public ResponseEntity<ApiResponse<PropertyResponse>> uploadTour(
             @PathVariable UUID id,
             @RequestParam("file") MultipartFile file,
-            @RequestParam(required = false) String thumbnailUrl,
             @AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(ApiResponse.success("360 tour uploaded",
-                propertyService.uploadTour360(id, file, thumbnailUrl, userDetails.getUsername())));
+                propertyService.uploadTour360(id, file, userDetails.getUsername())));
     }
 
     @DeleteMapping("/api/landlord/properties/{id}/images/{imageId}")

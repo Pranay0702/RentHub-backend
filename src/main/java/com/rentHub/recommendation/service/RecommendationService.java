@@ -56,7 +56,7 @@ public class RecommendationService {
         bookingRepository.findByStudent_IdOrderByCreatedAtDesc(user.getId())
                 .forEach(b -> exclude.add(b.getProperty().getId()));
 
-        return propertyRepository.findAll(Specification.where(PropertySpecification.activeAvailable()),
+        List<Match> best = propertyRepository.findAll(Specification.where(PropertySpecification.activeAvailable()),
                         PageRequest.of(0, CANDIDATES, Sort.by(Sort.Direction.DESC, "createdAt")))
                 .stream()
                 .filter(p -> !exclude.contains(p.getId()))
@@ -64,12 +64,12 @@ public class RecommendationService {
                 // The sort is stable, so equal scores (and new students) keep newest-first order
                 .sorted(Comparator.comparingDouble(Match::score).reversed())
                 .limit(RESULTS)
-                .map(match -> {
-                    PropertyResponse response = propertyService.toResponse(match.property(), null, false);
-                    response.setRecommendationReason(match.reason());
-                    return response;
-                })
                 .toList();
+        List<PropertyResponse> responses = propertyService.toResponses(best.stream().map(Match::property).toList(), null);
+        for (int i = 0; i < best.size(); i++) {
+            responses.get(i).setRecommendationReason(best.get(i).reason());
+        }
+        return responses;
     }
 
     private Preferences collectPreferences(User user, Set<UUID> alreadySaved) {
@@ -104,7 +104,7 @@ public class RecommendationService {
                 .orElseThrow(() -> new ResourceNotFoundException("Property not found"));
         Preferences prefs = new Preferences();
         prefs.addListing(source, SAVED_WEIGHT);
-        return propertyRepository.findAll(
+        return propertyService.toResponses(propertyRepository.findAll(
                         Specification.where(PropertySpecification.activeAvailable())
                                 .and(PropertySpecification.cityContains(source.getCity()))
                                 .and((root, query, cb) -> cb.notEqual(root.get("id"), propertyId)),
@@ -113,8 +113,8 @@ public class RecommendationService {
                 .map(prefs::score)
                 .sorted(Comparator.comparingDouble(Match::score).reversed())
                 .limit(6)
-                .map(m -> propertyService.toResponse(m.property(), null, false))
-                .toList();
+                .map(Match::property)
+                .toList(), null);
     }
 
     private static String text(Map<String, Object> filters, String key) {

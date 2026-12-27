@@ -1,5 +1,9 @@
 package com.rentHub.property.service;
 
+import java.util.function.BiConsumer;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.cache.annotation.Cacheable;
+import com.rentHub.college.service.CollegeService;
 import com.rentHub.analytics.repository.PropertyViewRepository;
 import com.rentHub.auth.entity.User;
 import com.rentHub.auth.repository.UserRepository;
@@ -53,6 +57,8 @@ public class PropertyService {
     private final FileStorageService fileStorageService;
     private final PropertyViewRepository propertyViewRepository;
     private final CollegeRepository collegeRepository;
+    private final CollegeService collegeService;
+    private final TransactionTemplate transaction;
     private final SearchHistoryRepository searchHistoryRepository;
     private final PropertyRoomRepository propertyRoomRepository;
     private final PropertyRoomService propertyRoomService;
@@ -61,6 +67,7 @@ public class PropertyService {
 
     private static final int MAX_PAGE_SIZE = 50;
     private static final int MAX_IMAGES = 20;
+    private static final int MAX_TOURS_OR_VIDEOS = 10;
     private static final Map<String, String> SORT_FIELDS = Map.of(
             "createdAt", "createdAt",
             "rentAmount", "rentAmount",
@@ -103,19 +110,11 @@ public class PropertyService {
             double radiusKm = criteria.getMaxDistanceKm() != null && criteria.getMaxDistanceKm() > 0
                     ? criteria.getMaxDistanceKm()
                     : defaultCollegeRadiusKm;
-            List<Property> withinRadius = propertyRepository.findAll(spec, sort).stream()
-                    .filter(p -> withinCollegeRadius(p, college, radiusKm))
-                    .toList();
-            int start = (int) Math.min(pageable.getOffset(), withinRadius.size());
-            int end = Math.min(start + size, withinRadius.size());
-            List<PropertyResponse> pageContent = withinRadius.subList(start, end).stream()
-                    .map(p -> toResponse(p, college, false))
-                    .toList();
-            return new PageImpl<>(pageContent, pageable, withinRadius.size());
+            return toPage(propertyRepository.findAll(
+                    spec.and(PropertySpecification.near(college, radiusKm)), pageable), college);
         }
 
-        return propertyRepository.findAll(spec, pageable)
-                .map(p -> toResponse(p, null, false));
+        return toPage(propertyRepository.findAll(spec, pageable), null);
     }
 
     private void recordSearch(PropertySearchCriteria c, String userEmail) {
@@ -156,18 +155,10 @@ public class PropertyService {
         return Sort.by(direction, field).and(Sort.by("id"));
     }
 
+    @Cacheable(value = "amenities", sync = true)
     @Transactional(readOnly = true)
     public List<AmenityResponse> listAmenities() {
         return amenityRepository.findAllByOrderByNameAsc().stream().map(AmenityResponse::from).toList();
-    }
-
-    private boolean withinCollegeRadius(Property property, College college, double radiusKm) {
-        if (property.getLatitude() == null || property.getLongitude() == null) {
-            return false;
-        }
-        return GeoUtils.distanceKm(
-                property.getLatitude(), property.getLongitude(),
-                college.getLatitude(), college.getLongitude()) <= radiusKm;
     }
 
     @Transactional
@@ -219,9 +210,8 @@ public class PropertyService {
 
     @Transactional(readOnly = true)
     public Page<PropertyResponse> getAllForAdmin(int page, int size) {
-        return propertyRepository.findByDeletedFalse(PageRequest.of(
-                        Math.max(page, 0), Math.clamp(size, 1, 100), Sort.by("createdAt").descending()))
-                .map(p -> toResponse(p, null, false));
+        return toPage(propertyRepository.findByDeletedFalse(PageRequest.of(
+                Math.max(page, 0), Math.clamp(size, 1, 100), Sort.by("createdAt").descending())), null);
     }
 
     @Transactional
@@ -259,45 +249,67 @@ public class PropertyService {
         propertyRepository.save(property);
     }
 
-    @Transactional
     public PropertyResponse uploadImages(UUID propertyId, List<MultipartFile> files, String landlordEmail) {
-        Property property = getOwned(propertyId, landlordEmail);
-        if (property.getImages().size() + files.size() > MAX_IMAGES) {
-            throw new BadRequestException("A listing can have at most " + MAX_IMAGES + " images");
-        }
-        for (MultipartFile file : files) {
-            String url = fileStorageService.store(file, FileStorageService.Category.PROPERTIES);
-            boolean cover = property.getImages().isEmpty();
-            property.getImages().add(imageRepository.save(PropertyImage.builder()
-                    .property(property)
-                    .imageUrl(url)
-                    .cover(cover)
-                    .build()));
-        }
-        return toResponse(propertyRepository.save(property), null, false);
+        return addMedia(propertyId, landlordEmail, files, FileStorageService.Category.PROPERTIES, (property, urls) -> {
+            for (String url : urls) {
+                property.getImages().add(imageRepository.save(PropertyImage.builder()
+                        .property(property)
+                        .imageUrl(url)
+                        .cover(property.getImages().isEmpty())
+                        .build()));
+            }
+        });
     }
 
-    @Transactional
     public PropertyResponse uploadVideo(UUID propertyId, MultipartFile file, String landlordEmail) {
-        Property property = getOwned(propertyId, landlordEmail);
-        String url = fileStorageService.store(file, FileStorageService.Category.VIDEOS);
-        property.getVideos().add(videoRepository.save(PropertyVideo.builder()
-                .property(property)
-                .videoUrl(url)
-                .build()));
-        return toResponse(propertyRepository.save(property), null, false);
+        return addMedia(propertyId, landlordEmail, List.of(file), FileStorageService.Category.VIDEOS,
+                (property, urls) -> property.getVideos().add(videoRepository.save(PropertyVideo.builder()
+                        .property(property)
+                        .videoUrl(urls.get(0))
+                        .build())));
     }
 
-    @Transactional
-    public PropertyResponse uploadTour360(UUID propertyId, MultipartFile file, String thumbnailUrl, String landlordEmail) {
-        Property property = getOwned(propertyId, landlordEmail);
-        String url = fileStorageService.store(file, FileStorageService.Category.TOURS_360);
-        property.getTours360().add(tour360Repository.save(PropertyTour360.builder()
-                .property(property)
-                .tourUrl(url)
-                .thumbnailUrl(thumbnailUrl)
-                .build()));
-        return toResponse(propertyRepository.save(property), null, false);
+    public PropertyResponse uploadTour360(UUID propertyId, MultipartFile file, String landlordEmail) {
+        return addMedia(propertyId, landlordEmail, List.of(file), FileStorageService.Category.TOURS_360,
+                (property, urls) -> property.getTours360().add(tour360Repository.save(PropertyTour360.builder()
+                        .property(property)
+                        .tourUrl(urls.get(0))
+                        .build())));
+    }
+
+    /**
+     * Checks the listing, saves the files, then adds them to the listing. The files are handled between two short
+     * transactions, so many uploads at once cannot use up the database connections.
+     */
+    private PropertyResponse addMedia(UUID propertyId, String landlordEmail, List<MultipartFile> files,
+                                      FileStorageService.Category category, BiConsumer<Property, List<String>> attach) {
+        transaction.executeWithoutResult(s -> checkRoomFor(getOwned(propertyId, landlordEmail), files.size(), category));
+        List<String> urls = new ArrayList<>();
+        try {
+            files.forEach(file -> urls.add(fileStorageService.store(file, category)));
+            return transaction.execute(s -> {
+                propertyRepository.findByIdWithLock(propertyId);
+                Property property = getOwned(propertyId, landlordEmail);
+                checkRoomFor(property, files.size(), category);
+                attach.accept(property, urls);
+                return toResponse(propertyRepository.save(property), null, false);
+            });
+        } catch (RuntimeException ex) {
+            urls.forEach(fileStorageService::deleteFile);
+            throw ex;
+        }
+    }
+
+    private static void checkRoomFor(Property property, int added, FileStorageService.Category category) {
+        int saved = switch (category) {
+            case PROPERTIES -> property.getImages().size();
+            case TOURS_360 -> property.getTours360().size();
+            default -> property.getVideos().size();
+        };
+        int max = category == FileStorageService.Category.PROPERTIES ? MAX_IMAGES : MAX_TOURS_OR_VIDEOS;
+        if (saved + added > max) {
+            throw new BadRequestException("A listing can have at most " + max + " files of this kind");
+        }
     }
 
     @Transactional
@@ -347,10 +359,8 @@ public class PropertyService {
     public List<PropertyResponse> getMyListings(String landlordEmail) {
         User landlord = userRepository.findByEmail(landlordEmail)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-        return propertyRepository.findByLandlord_IdAndDeletedFalseOrderByCreatedAtDesc(landlord.getId())
-                .stream()
-                .map(p -> toResponse(p, null, false))
-                .collect(Collectors.toList());
+        return toResponses(propertyRepository
+                .findByLandlord_IdAndDeletedFalseOrderByCreatedAtDesc(landlord.getId()), null);
     }
 
     @Transactional
@@ -379,7 +389,33 @@ public class PropertyService {
         return toResponse(propertyRepository.save(property), null, false);
     }
 
+    private Page<PropertyResponse> toPage(Page<Property> page, College college) {
+        return new PageImpl<>(toResponses(page.getContent(), college), page.getPageable(), page.getTotalElements());
+    }
+
+    /** Reads the rooms and view counts of all listings together, so a page needs the same few queries at any size. */
+    public List<PropertyResponse> toResponses(List<Property> properties, College referenceCollege) {
+        if (properties.isEmpty()) return List.of();
+        List<UUID> ids = properties.stream().map(Property::getId).toList();
+        Map<UUID, List<PropertyRoom>> rooms = propertyRoomRepository
+                .findByProperty_IdInAndActiveTrueOrderByRoomLabelAsc(ids).stream()
+                .collect(Collectors.groupingBy(r -> r.getProperty().getId()));
+        Map<UUID, Long> views = propertyViewRepository.countByPropertyIds(ids).stream()
+                .collect(Collectors.toMap(row -> (UUID) row[0], row -> (Long) row[1]));
+        return properties.stream()
+                .map(p -> toResponse(p, referenceCollege, false,
+                        rooms.getOrDefault(p.getId(), List.of()), views.getOrDefault(p.getId(), 0L)))
+                .toList();
+    }
+
     public PropertyResponse toResponse(Property p, College referenceCollege, boolean includeDetails) {
+        return toResponse(p, referenceCollege, includeDetails,
+                propertyRoomRepository.findByProperty_IdAndActiveTrueOrderByRoomLabelAsc(p.getId()),
+                propertyViewRepository.countByProperty_Id(p.getId()));
+    }
+
+    private PropertyResponse toResponse(Property p, College referenceCollege, boolean includeDetails,
+                                        List<PropertyRoom> propertyRooms, long viewCount) {
         List<PropertyResponse.ImageDto> imageDtos = p.getImages().stream()
                 .map(img -> PropertyResponse.ImageDto.builder()
                         .id(img.getId())
@@ -403,7 +439,7 @@ public class PropertyService {
         if (p.getLatitude() != null && p.getLongitude() != null) {
             College ref = referenceCollege;
             if (ref == null) {
-                ref = collegeRepository.findAll().stream()
+                ref = collegeService.all().stream()
                         .min(Comparator.comparingDouble(c -> GeoUtils.distanceKm(
                                 p.getLatitude(), p.getLongitude(), c.getLatitude(), c.getLongitude())))
                         .orElse(null);
@@ -414,7 +450,6 @@ public class PropertyService {
             }
         }
 
-        var propertyRooms = propertyRoomRepository.findByProperty_IdAndActiveTrueOrderByRoomLabelAsc(p.getId());
         boolean wholeUnit = propertyRooms.isEmpty();
         int totalRooms = wholeUnit ? Math.max(intOrZero(p.getTotalRooms()), 1) : propertyRooms.size();
         int availableRooms = wholeUnit
@@ -474,7 +509,7 @@ public class PropertyService {
                 .availableRoomCount(availableRooms)
                 .nearestCollegeKm(nearestKm)
                 .nearestCollegeName(nearestName)
-                .viewCount(propertyViewRepository.countByProperty_Id(p.getId()))
+                .viewCount(viewCount)
                 .createdAt(p.getCreatedAt())
                 .build();
     }

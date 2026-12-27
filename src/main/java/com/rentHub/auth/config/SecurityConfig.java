@@ -1,5 +1,7 @@
 package com.rentHub.auth.config;
 
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import com.rentHub.shared.filter.ApiRateLimitFilter;
 import com.rentHub.auth.security.JwtAuthFilter;
 import com.rentHub.shared.filter.RateLimitFilter;
 import com.rentHub.shared.security.RestSecurityHandlers;
@@ -37,15 +39,18 @@ public class SecurityConfig {
     private final JwtAuthFilter jwtAuthFilter;
     private final UserDetailsService userDetailsService;
     private final RateLimitFilter rateLimitFilter;
+    private final ApiRateLimitFilter apiRateLimitFilter;
     private final RestSecurityHandlers securityHandlers;
 
     public SecurityConfig(JwtAuthFilter jwtAuthFilter,
                           UserDetailsService userDetailsService,
                           RateLimitFilter rateLimitFilter,
+                          ApiRateLimitFilter apiRateLimitFilter,
                           RestSecurityHandlers securityHandlers) {
         this.jwtAuthFilter = jwtAuthFilter;
         this.userDetailsService = userDetailsService;
         this.rateLimitFilter = rateLimitFilter;
+        this.apiRateLimitFilter = apiRateLimitFilter;
         this.securityHandlers = securityHandlers;
     }
 
@@ -81,7 +86,11 @@ public class SecurityConfig {
                 )
                 .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .authenticationProvider(authenticationProvider())
-                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
+                .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(apiRateLimitFilter, JwtAuthFilter.class)
+                .headers(headers -> headers
+                        .referrerPolicy(referrer -> referrer.policy(ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN))
+                        .permissionsPolicyHeader(p -> p.policy("camera=(), microphone=(), payment=()")));
 
         return http.build();
     }

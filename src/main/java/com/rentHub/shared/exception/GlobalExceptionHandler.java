@@ -1,5 +1,7 @@
 package com.rentHub.shared.exception;
 
+import org.apache.catalina.connector.ClientAbortException;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import com.rentHub.shared.dto.ApiResponse;
 import io.jsonwebtoken.JwtException;
 import jakarta.validation.ConstraintViolationException;
@@ -125,6 +127,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(JwtException.class)
     public ResponseEntity<ApiResponse<Void>> handleJwt(JwtException ex) {
         return error(HttpStatus.UNAUTHORIZED, "Session expired. Please sign in again.");
+    }
+
+    /** The visitor closed the page before the answer was sent. Nothing to report. */
+    @ExceptionHandler({ClientAbortException.class, AsyncRequestNotUsableException.class})
+    public void handleClientGone(Exception ex) {
+        log.debug("Client disconnected", ex);
     }
 
     @ExceptionHandler(Exception.class)

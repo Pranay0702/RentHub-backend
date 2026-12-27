@@ -1,5 +1,6 @@
 package com.rentHub.auth.security;
 
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -49,13 +50,14 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     }
 
     private void authenticate(String jwt, HttpServletRequest request) {
-        String userEmail = jwtService.extractUsername(jwt);
+        Claims claims = jwtService.parse(jwt);
+        String userEmail = claims.getSubject();
         if (userEmail == null || SecurityContextHolder.getContext().getAuthentication() != null) {
             return;
         }
         UserDetails userDetails = userDetailsService.loadUserByUsername(userEmail);
         // isEnabled: a suspended user must lose access at once, not when the token expires
-        if (userDetails.isEnabled() && jwtService.isTokenValid(jwt, userDetails)) {
+        if (userDetails.isEnabled() && jwtService.belongsTo(claims, userDetails)) {
             var authToken = new UsernamePasswordAuthenticationToken(
                     userDetails, null, userDetails.getAuthorities());
             authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
