@@ -16,6 +16,8 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         String uploadPath = Paths.get(uploadDir).toAbsolutePath().normalize().toUri().toString();
+        // toUri() leaves out the final slash while the folder does not exist yet, as on a fresh clone
+        if (!uploadPath.endsWith("/")) uploadPath += "/";
         registry.addResourceHandler("/uploads/**")
                 .addResourceLocations(uploadPath);
     }
