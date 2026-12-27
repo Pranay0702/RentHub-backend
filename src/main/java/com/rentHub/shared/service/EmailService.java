@@ -8,13 +8,24 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
 /** E-mail is sent in the background: an unreachable SMTP server must not slow down or fail a request. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class EmailService {
 
+    /** A listing in an e-mail. */
+    public record Home(UUID id, String title, String city, BigDecimal rent) {}
+
     private final JavaMailSender mailSender;
+
+    @Value("${app.frontend.url}")
+    private String siteUrl;
 
     @Value("${spring.mail.username:}")
     private String fromEmail;
@@ -47,6 +58,32 @@ public class EmailService {
                 "Dear " + studentName + ",\n\nYour lease request for \"" + propertyTitle
                         + "\" has been approved!\n\nPlease log in to RentHub to view your booking details."
                         + "\n\nWelcome home!\nThe RentHub Team");
+    }
+
+    @Async
+    public void sendNewMatches(String to, String studentName, String searchName, long count, List<Home> homes) {
+        if (!isMailConfigured()) {
+            return;
+        }
+        String list = homes.stream()
+                .map(home -> home.title() + (home.city() == null ? "" : ", " + home.city())
+                        + "\nRs. " + home.rent().stripTrailingZeros().toPlainString() + " a month"
+                        + "\n" + siteUrl + "/properties/" + home.id())
+                .collect(Collectors.joining("\n\n"));
+        String more = count > homes.size() ? "\n\nand " + (count - homes.size()) + " more." : "";
+        send(to, count == 1 ? "A new home matches your search" : count + " new homes match your search",
+                "Dear " + studentName + ",\n\nThis just came up for your saved search \"" + searchName + "\":\n\n"
+                        + list + more + "\n\nStop these e-mails or change your searches: " + siteUrl
+                        + "/student/saved-searches\n\nThe RentHub Team");
+    }
+
+    @Async
+    public void sendVisitUpdate(String to, String name, String title, String message, String page) {
+        if (!isMailConfigured()) {
+            return;
+        }
+        send(to, "RentHub - " + title,
+                "Dear " + name + ",\n\n" + message + "\n\nSee your visits: " + siteUrl + page + "\n\nThe RentHub Team");
     }
 
     private void send(String to, String subject, String text) {

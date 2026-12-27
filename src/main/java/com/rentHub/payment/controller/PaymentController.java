@@ -2,6 +2,8 @@ package com.rentHub.payment.controller;
 
 import com.rentHub.payment.dto.EsewaVerifyRequest;
 import com.rentHub.payment.dto.InitiatePaymentRequest;
+import com.rentHub.payment.dto.KhaltiVerifyRequest;
+import com.rentHub.payment.dto.PaymentMethodResponse;
 import com.rentHub.payment.dto.PaymentInitiationResponse;
 import com.rentHub.payment.dto.PaymentResponse;
 import com.rentHub.payment.service.PaymentService;
@@ -24,6 +26,11 @@ public class PaymentController {
 
     private final PaymentService paymentService;
 
+    @GetMapping("/methods")
+    public ResponseEntity<ApiResponse<List<PaymentMethodResponse>>> methods() {
+        return ResponseEntity.ok(ApiResponse.success(paymentService.getMethods()));
+    }
+
     @PreAuthorize("hasRole('STUDENT')")
     @PostMapping("/initiate")
     public ResponseEntity<ApiResponse<PaymentInitiationResponse>> initiate(
@@ -44,11 +51,20 @@ public class PaymentController {
     }
 
     @PreAuthorize("hasRole('STUDENT')")
-    @PostMapping("/{id}/esewa/check")
-    public ResponseEntity<ApiResponse<PaymentResponse>> recheckEsewa(
+    @PostMapping("/khalti/verify")
+    public ResponseEntity<ApiResponse<PaymentResponse>> verifyKhalti(
+            @Valid @RequestBody KhaltiVerifyRequest request,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(ApiResponse.success(
+                paymentService.verifyKhalti(request.getPidx(), userDetails.getUsername())));
+    }
+
+    @PreAuthorize("hasRole('STUDENT')")
+    @PostMapping("/{id}/check")
+    public ResponseEntity<ApiResponse<PaymentResponse>> recheck(
             @PathVariable UUID id, @AuthenticationPrincipal UserDetails userDetails) {
         return ResponseEntity.ok(ApiResponse.success(
-                paymentService.recheckEsewa(id, userDetails.getUsername())));
+                paymentService.recheck(id, userDetails.getUsername())));
     }
 
     @PreAuthorize("hasRole('LANDLORD')")

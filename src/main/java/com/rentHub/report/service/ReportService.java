@@ -32,8 +32,7 @@ public class ReportService {
 
     @Transactional
     public ReportResponse submitReport(ReportRequest request, String reporterEmail) {
-        User reporter = userRepository.findByEmail(reporterEmail)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        User reporter = userRepository.getByEmail(reporterEmail);
         var property = propertyRepository.findById(request.getPropertyId())
                 .orElseThrow(() -> new ResourceNotFoundException("Property not found"));
 

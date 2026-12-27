@@ -15,8 +15,10 @@ REST API for RentHub, a rental platform for students in Nepal. Students find roo
 - **Accounts:** student, landlord and admin roles, JWT login, password reset by email
 - **Listings:** photos, 360° tours, video, separate rooms, amenities, house rules and renting terms
 - **Search:** city, type, price, bedrooms, furnishing, amenities, distance to a college, or an area of the map
+- **Saved searches:** a notification and an email when a new home matches
+- **Visits:** a student asks for a time, the landlord accepts or suggests another, and both are reminded
 - **Bookings:** request, approve, reject, cancel and vacate notice, with locking so one room cannot be booked twice
-- **Rent:** monthly payments by eSewa or confirmed cash, with reminders before the due date
+- **Rent:** monthly payments by eSewa, Khalti or confirmed cash, with reminders before the due date
 - **Leases:** generated agreement, signatures from both sides, PDF download
 - **Verification:** identity documents in private storage, reviewed by an admin
 - **More:** messaging, notifications, reviews, reports, favourites, roommate matching, recommendations and analytics
@@ -31,15 +33,15 @@ flowchart TB
         C["Controllers<br/>REST endpoints"]
         V["Services<br/>business rules"]
         P["Repositories<br/>Spring Data JPA"]
-        J["Hourly jobs<br/>rent reminders, ending tenancies"]
+        J["Scheduled jobs<br/>rent and visit reminders, new home alerts,<br/>unfinished payments, ending tenancies"]
         F --> C --> V --> P
         J --> V
     end
     D[("PostgreSQL<br/>Flyway migrations")]
     U["uploads<br/>listing photos and tours"]
     X["private-uploads<br/>identity documents and leases"]
-    E["eSewa<br/>payment check"]
-    M["Mail server<br/>password reset"]
+    E["eSewa and Khalti<br/>payment check"]
+    M["Mail server<br/>password reset, alerts, visits"]
     B -->|"JSON over HTTP"| F
     P --> D
     V --> U
@@ -84,7 +86,7 @@ flowchart LR
 
 ## Database
 
-There are 26 tables, shown here in four groups. Only the main columns are listed.
+There are 28 tables, shown here in four groups. Only the main columns are listed.
 
 ### People
 
@@ -182,6 +184,7 @@ erDiagram
         varchar payment_method
         payment_status payment_status
         varchar transaction_reference
+        varchar gateway_reference
     }
     lease_agreements {
         uuid id PK
@@ -216,6 +219,9 @@ erDiagram
     users |o--o{ property_views : makes
     properties ||--o{ property_views : receives
     users ||--o{ search_history : makes
+    users ||--o{ saved_searches : keeps
+    users ||--o{ property_visits : "asks for"
+    properties ||--o{ property_visits : receives
     conversations {
         uuid id PK
         uuid student_id FK
@@ -235,6 +241,21 @@ erDiagram
         uuid reviewer_id FK
         integer rating
         text comment
+    }
+    saved_searches {
+        uuid id PK
+        uuid user_id FK
+        varchar name
+        jsonb filters
+        boolean email_alerts
+        timestamp checked_until
+    }
+    property_visits {
+        uuid id PK
+        uuid property_id FK
+        uuid student_id FK
+        timestamptz visit_at
+        varchar status
     }
 ```
 
@@ -279,6 +300,45 @@ sequenceDiagram
     W-->>S: Cards and price pins
 ```
 
+### Saved search alerts
+
+```mermaid
+sequenceDiagram
+    actor S as Student
+    participant A as API
+    participant D as Database
+    participant M as Mail server
+    S->>A: POST /api/saved-searches with name and filters
+    A->>D: Save
+    loop Every 10 minutes
+        A->>D: Find homes listed since the last check that match
+        opt New homes found
+            A-->>S: Notification
+            A->>M: Email, unless switched off
+        end
+    end
+```
+
+### Visiting a home
+
+```mermaid
+stateDiagram-v2
+    [*] --> Requested: student asks for a time
+    Requested --> Accepted: landlord accepts
+    Requested --> Declined: landlord declines
+    Requested --> Proposed: landlord suggests another time
+    Accepted --> Proposed: landlord suggests another time
+    Proposed --> Accepted: student accepts
+    Requested --> Cancelled: either side cancels
+    Proposed --> Cancelled: either side cancels
+    Accepted --> Cancelled: either side cancels
+    Requested --> Expired: time passes
+    Proposed --> Expired: time passes
+    Accepted --> Completed: time passes
+```
+
+Phone numbers are part of a visit only once it is accepted.
+
 ### Booking
 
 ```mermaid
@@ -315,7 +375,7 @@ stateDiagram-v2
     Completed --> [*]
 ```
 
-### Monthly rent with eSewa
+### Monthly rent online
 
 ```mermaid
 sequenceDiagram
@@ -337,7 +397,11 @@ sequenceDiagram
     A-->>W: Payment successful
 ```
 
-The API never trusts the browser alone. A month is marked as paid only after eSewa confirms it.
+Khalti works the same way. The API registers the payment first and gets the address of Khalti's payment page, and there is no signed form.
+
+The API never trusts the browser alone. A month is marked as paid only after eSewa or Khalti confirms it. If a student closes the browser after paying, a job asks again every 10 minutes and settles the payment.
+
+Each provider is one class that implements `PaymentGateway`. Adding another provider means adding a class and its name in `PaymentMethod`.
 
 ### Messages
 
@@ -408,22 +472,24 @@ The gains come from loading related data in batches, database indexes, a 60-seco
 ```mermaid
 %%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#0f766e"}}}}%%
 xychart-beta horizontal
-    title "103 API endpoints"
-    x-axis [Property, Auth, Admin, Booking, Messaging, Notification, Payment, Favourite, Lease, Roommate, Analytics, College, Recommendation, Review, Report]
+    title "113 API endpoints"
+    x-axis [Property, Auth, Admin, Booking, Payment, Messaging, Notification, Favourite, Lease, Roommate, Saved search, Visit, Analytics, College, Recommendation, Review, Report]
     y-axis "Endpoints" 0 --> 20
-    bar [20, 17, 14, 10, 6, 6, 6, 5, 4, 4, 4, 2, 2, 2, 1]
+    bar [20, 17, 14, 10, 8, 6, 6, 5, 4, 4, 4, 4, 4, 2, 2, 2, 1]
 ```
 
 ### Unit tests by area
 
 ```mermaid
-%%{init: {"theme": "base", "themeVariables": {"pie1": "#5eead4", "pie2": "#fdba74", "pie3": "#93c5fd", "pie4": "#c4b5fd", "pie5": "#fda4af", "pie6": "#d1d5db"}}}%%
+%%{init: {"theme": "base", "themeVariables": {"pie1": "#5eead4", "pie2": "#fdba74", "pie3": "#93c5fd", "pie4": "#c4b5fd", "pie5": "#fda4af", "pie6": "#d1d5db", "pie7": "#bef264", "pie8": "#fde68a"}}}%%
 pie showData
-    title 48 unit tests
+    title 85 unit tests
+    "eSewa and Khalti" : 22
+    "Visits" : 15
+    "Payments" : 13
     "Bookings" : 13
-    "eSewa" : 10
-    "Payments" : 9
     "Accounts" : 10
+    "Saved searches" : 6
     "File storage" : 5
     "Application start" : 1
 ```
@@ -480,16 +546,18 @@ These are read from `.env`, which is never committed. [.env.example](.env.exampl
 |---|---|
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | PostgreSQL connection |
 | `JWT_SECRET` | Signs login tokens. Required, at least 32 characters |
-| `FRONTEND_URL` | Used in password reset links and eSewa return addresses |
+| `FRONTEND_URL` | Used in links in emails and payment return addresses |
 | `ALLOWED_ORIGINS` | Web addresses allowed to call the API |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Creates this admin at start-up if the email is not registered |
-| `MAIL_USERNAME`, `MAIL_PASSWORD` | Gmail address and app password. If empty, reset links are written to the log |
+| `MAIL_USERNAME`, `MAIL_PASSWORD` | Gmail address and app password. If empty, reset links are written to the log and alerts appear only in the app |
 | `SEED_DEMO_DATA` | `true` loads demo users and listings |
 | `DB_POOL_SIZE` | Database connections kept open. Default: 20 |
 | `API_RATE_LIMIT`, `API_WRITE_LIMIT` | Requests one address may send per minute: all requests (600) and changes (120) |
 | `SWAGGER_ENABLED` | `false` hides the API documentation page |
 | `SPRING_PROFILES_ACTIVE` | `prod` on a public server, see [going live](#going-live) |
 | `ESEWA_*` | eSewa merchant details. The defaults use the eSewa sandbox, which takes test money only |
+| `KHALTI_SECRET_KEY`, `KHALTI_BASE_URL` | Khalti is offered when the key is set. The default address is the Khalti sandbox |
+| `ALERT_INTERVAL`, `ALERT_WAIT` | How often saved searches are checked (`PT10M`), and how long a new home waits first (`PT5M`) |
 
 ## Going live
 
@@ -500,7 +568,16 @@ Set `SPRING_PROFILES_ACTIVE=prod` on the server. This hides the API documentatio
 - `localhost` or `*` in `ALLOWED_ORIGINS`
 - demo data switched on
 
-It also logs a warning while eSewa is in test mode or no mail account is set.
+It also logs a warning while eSewa or Khalti is in test mode or no mail account is set.
+
+For real payments you need a merchant account with each provider:
+
+| Provider | Set in `.env` |
+|---|---|
+| eSewa | `ESEWA_PRODUCT_CODE`, `ESEWA_SECRET_KEY` and the two live addresses from [.env.example](.env.example) |
+| Khalti | `KHALTI_SECRET_KEY` from [admin.khalti.com](https://admin.khalti.com) and `KHALTI_BASE_URL=https://khalti.com/api/v2` |
+
+Make one small real payment with each before you open the site to others.
 
 The server must be behind a proxy that provides `https`, such as the one included with most hosting services. Keep `uploads/` and `private-uploads/` on a disk that survives restarts.
 
@@ -518,12 +595,21 @@ Code is grouped by feature under `src/main/java/com/rentHub`. Each feature has i
 |---|---|
 | `auth` | Accounts, login, profiles, verification |
 | `property`, `college` | Listings, rooms, search, college distances |
+| `savedsearch` | Saved filters and new home alerts |
+| `visit` | Seeing a home before renting it |
 | `booking`, `lease`, `payment` | Tenancy from request to monthly rent |
 | `messaging`, `notification` | Communication |
 | `review`, `report`, `favorite` | Feedback and saved homes |
 | `roommate`, `recommendation`, `analytics` | Matching, suggestions and statistics |
 | `admin` | Moderation |
 | `shared` | Configuration, errors, file storage, email |
+
+Conventions used throughout:
+
+- Controllers only read the request and return the answer. Rules belong in services
+- Entities never leave the API. Every response is a DTO
+- Errors are thrown as exceptions and turned into one answer format in `shared`
+- A database change is a new migration. Existing migrations are never edited
 
 Database migrations are in `src/main/resources/db/migration`.
 

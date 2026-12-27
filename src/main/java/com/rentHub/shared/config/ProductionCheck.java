@@ -37,6 +37,9 @@ public class ProductionCheck {
             throw new IllegalStateException("Unsafe production settings: " + String.join("; ", problems));
         }
         if (get("app.esewa.product-code").equals("EPAYTEST")) log.warn("eSewa is in test mode: no real money is moved");
+        if (!get("app.khalti.secret-key").isBlank() && !get("app.khalti.base-url").startsWith("https://khalti.com/")) {
+            log.warn("Khalti is in test mode: no real money is moved");
+        }
         if (get("spring.mail.username").isBlank()) log.warn("Mail is not configured: password reset will not work");
     }
 

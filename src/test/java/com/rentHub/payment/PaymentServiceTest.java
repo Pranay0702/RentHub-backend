@@ -9,9 +9,12 @@ import com.rentHub.booking.repository.TenancyNoticeRepository;
 import com.rentHub.notification.service.NotificationService;
 import com.rentHub.payment.entity.Payment;
 import com.rentHub.payment.entity.Payment.PaymentStatus;
+import com.rentHub.payment.entity.PaymentMethod;
 import com.rentHub.payment.gateway.EsewaGateway;
-import com.rentHub.payment.gateway.EsewaGateway.Outcome;
-import com.rentHub.payment.gateway.EsewaGateway.StatusResult;
+import com.rentHub.payment.gateway.KhaltiGateway;
+import com.rentHub.payment.gateway.PaymentGateway.Checkout;
+import com.rentHub.payment.gateway.PaymentGateway.Outcome;
+import com.rentHub.payment.gateway.PaymentGateways;
 import com.rentHub.payment.repository.PaymentRepository;
 import com.rentHub.payment.service.PaymentService;
 import com.rentHub.payment.service.RentSchedule;
@@ -47,16 +50,22 @@ class PaymentServiceTest {
     @Mock UserRepository userRepository;
     @Mock NotificationService notificationService;
     @Mock EsewaGateway gateway;
+    @Mock KhaltiGateway khalti;
     @Mock TenancyNoticeRepository noticeRepository;
     @Mock PlatformTransactionManager transactionManager;
 
     private PaymentService service;
     private Booking booking;
+    private Payment saved;
 
     @BeforeEach
     void setUp() {
+        when(gateway.method()).thenReturn(PaymentMethod.ESEWA);
+        when(gateway.isEnabled()).thenReturn(true);
+        when(khalti.method()).thenReturn(PaymentMethod.KHALTI);
+        when(khalti.isEnabled()).thenReturn(true);
         service = new PaymentService(paymentRepository, bookingRepository, userRepository, notificationService,
-                gateway, new RentSchedule(paymentRepository, noticeRepository), new TransactionTemplate(transactionManager));
+                new PaymentGateways(List.of(khalti, gateway)), gateway, new RentSchedule(paymentRepository, noticeRepository), new TransactionTemplate(transactionManager));
         User student = User.builder().email("s@t.com").fullName("S").build();
         User landlord = User.builder().email("l@t.com").fullName("L").build();
         booking = Booking.builder().id(UUID.randomUUID()).student(student).bookingAmount(new BigDecimal("6500"))
@@ -64,7 +73,13 @@ class PaymentServiceTest {
                 .moveInDate(LocalDate.of(2027, 1, 31)).durationMonths(3)
                 .bookingStatus(Booking.BookingStatus.CONFIRMED).build();
         when(bookingRepository.findByIdWithLock(booking.getId())).thenReturn(Optional.of(booking));
-        when(paymentRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(paymentRepository.save(any())).thenAnswer(i -> {
+            Payment p = i.getArgument(0);
+            if (p.getId() == null) p.setId(UUID.randomUUID());
+            when(paymentRepository.findById(p.getId())).thenReturn(Optional.of(p));
+            saved = p;
+            return p;
+        });
     }
 
     private Payment pending(String method) {
@@ -92,10 +107,10 @@ class PaymentServiceTest {
     @Test
     void esewa_isPaidOnlyWhenTheGatewaySaysSo() {
         Payment p = pending("ESEWA");
-        when(gateway.checkStatus(any(), any())).thenReturn(Optional.of(new StatusResult(Outcome.PENDING, null)));
-        assertEquals("PENDING", service.recheckEsewa(p.getId(), "s@t.com").getPaymentStatus());
-        when(gateway.checkStatus(any(), any())).thenReturn(Optional.of(new StatusResult(Outcome.PAID, "R")));
-        assertEquals("SUCCESS", service.recheckEsewa(p.getId(), "s@t.com").getPaymentStatus());
+        when(gateway.checkStatus(any())).thenReturn(Optional.of(Outcome.PENDING));
+        assertEquals("PENDING", service.recheck(p.getId(), "s@t.com").getPaymentStatus());
+        when(gateway.checkStatus(any())).thenReturn(Optional.of(Outcome.PAID));
+        assertEquals("SUCCESS", service.recheck(p.getId(), "s@t.com").getPaymentStatus());
     }
 
     /** Reading first would let a second confirmation act on a stale "pending" status. */
@@ -112,8 +127,8 @@ class PaymentServiceTest {
     @Test
     void esewa_unreachableGateway_keepsPaymentPending() {
         Payment p = pending("ESEWA");
-        when(gateway.checkStatus(any(), any())).thenReturn(Optional.empty());
-        assertEquals("PENDING", service.recheckEsewa(p.getId(), "s@t.com").getPaymentStatus());
+        when(gateway.checkStatus(any())).thenReturn(Optional.empty());
+        assertEquals("PENDING", service.recheck(p.getId(), "s@t.com").getPaymentStatus());
     }
 
     private void paid(long months) {
@@ -144,13 +159,13 @@ class PaymentServiceTest {
     void initiate_earlierAttemptWasPaid_doesNotChargeTheNextMonth() {
         Payment earlier = pending("ESEWA");
         when(paymentRepository.findByBooking_IdAndPaymentStatus(booking.getId(), PaymentStatus.PENDING)).thenReturn(List.of(earlier));
-        when(gateway.checkStatus(any(), any())).thenAnswer(i -> {
+        when(gateway.checkStatus(any())).thenAnswer(i -> {
             paid(1);
-            return Optional.of(new StatusResult(Outcome.PAID, "R"));
+            return Optional.of(Outcome.PAID);
         });
         assertThrows(BadRequestException.class, () -> service.initiate(booking.getId(), null, "ESEWA", "s@t.com"));
         assertEquals(PaymentStatus.SUCCESS, earlier.getPaymentStatus());
-        verify(gateway, never()).buildForm(any(), any(), any(), any());
+        verify(gateway, never()).start(any(), any());
     }
 
     @Test
@@ -159,5 +174,41 @@ class PaymentServiceTest {
         when(noticeRepository.findByBooking_Id(booking.getId())).thenReturn(Optional.of(
                 TenancyNotice.builder().vacateDate(LocalDate.of(2027, 2, 20)).status(TenancyNotice.NoticeStatus.ACTIVE).build()));
         assertTrue(new RentSchedule(paymentRepository, noticeRepository).nextDue(booking).isEmpty());
+    }
+
+    @Test
+    void khalti_remembersItsPaymentIdAndSettlesByIt() {
+        when(khalti.start(any(), any())).thenReturn(new Checkout("https://pay", null, "PIDX"));
+        var started = service.initiate(booking.getId(), null, "khalti", "s@t.com");
+        assertEquals("https://pay", started.getCheckoutUrl());
+        assertEquals("PIDX", saved.getGatewayReference());
+
+        when(paymentRepository.findFirstByGatewayReference("PIDX")).thenReturn(Optional.of(saved));
+        when(khalti.checkStatus(argThat(o -> "PIDX".equals(o.gatewayReference())))).thenReturn(Optional.of(Outcome.PAID));
+        assertThrows(UnauthorizedException.class, () -> service.verifyKhalti("PIDX", "other@t.com"));
+        assertEquals("SUCCESS", service.verifyKhalti("PIDX", "s@t.com").getPaymentStatus());
+        verify(gateway, never()).checkStatus(any());
+    }
+
+    @Test
+    void khalti_cannotStart_leavesNoOpenPayment() {
+        when(khalti.start(any(), any())).thenThrow(new BadRequestException("down"));
+        assertThrows(BadRequestException.class, () -> service.initiate(booking.getId(), null, "KHALTI", "s@t.com"));
+        assertEquals(PaymentStatus.FAILED, saved.getPaymentStatus());
+    }
+
+    @Test
+    void switchedOffOrUnknownMethod_isNotOfferedOrAccepted() {
+        when(khalti.isEnabled()).thenReturn(false);
+        assertEquals(List.of("ESEWA", "CASH"), service.getMethods().stream().map(m -> m.method()).toList());
+        assertThrows(BadRequestException.class, () -> service.initiate(booking.getId(), null, "KHALTI", "s@t.com"));
+        assertThrows(BadRequestException.class, () -> service.initiate(booking.getId(), null, "CARD", "s@t.com"));
+        assertNull(saved);
+    }
+
+    @Test
+    void cashPayment_cannotBeCheckedOnline() {
+        Payment p = pending("CASH");
+        assertThrows(BadRequestException.class, () -> service.recheck(p.getId(), "s@t.com"));
     }
 }

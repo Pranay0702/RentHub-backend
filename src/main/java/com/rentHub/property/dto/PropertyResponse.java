@@ -16,30 +16,17 @@ public class PropertyResponse {
     private String title;
     private String description;
     private String propertyType;
-    /** Alias for frontend compatibility */
-    private String type;
-    private BigDecimal rentAmount;
-    /** Alias for frontend compatibility */
     private BigDecimal pricePerMonth;
     private BigDecimal securityDeposit;
     private String city;
-    private String area;
-    private String fullAddress;
-    /** Alias for frontend compatibility */
     private String address;
     private String district;
     private BigDecimal latitude;
     private BigDecimal longitude;
-    private Integer totalRooms;
-    private Integer availableRooms;
-    private Integer bathroomCount;
-    /** Alias for frontend compatibility */
     private Integer bathrooms;
     private Integer areaSqFt;
     private Integer bedrooms;
     private String furnishingStatus;
-    private String availabilityStatus;
-    /** Alias */
     private String status;
     private String genderPreference;
     private String rules;
@@ -73,8 +60,6 @@ public class PropertyResponse {
         private UUID id;
         private String imageUrl;
         private boolean cover;
-        private boolean primary;
-        private boolean is360;
     }
 
     @Data

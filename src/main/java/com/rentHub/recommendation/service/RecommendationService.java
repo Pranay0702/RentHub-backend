@@ -10,7 +10,7 @@ import com.rentHub.favorite.repository.FavoriteRepository;
 import com.rentHub.property.dto.PropertyResponse;
 import com.rentHub.property.entity.Property;
 import com.rentHub.property.repository.PropertyRepository;
-import com.rentHub.property.service.PropertyService;
+import com.rentHub.property.service.PropertyMapper;
 import com.rentHub.property.spec.PropertySpecification;
 import com.rentHub.recommendation.entity.SearchHistory;
 import com.rentHub.recommendation.repository.SearchHistoryRepository;
@@ -45,12 +45,11 @@ public class RecommendationService {
     private final FavoriteRepository favoriteRepository;
     private final PropertyViewRepository propertyViewRepository;
     private final BookingRepository bookingRepository;
-    private final PropertyService propertyService;
+    private final PropertyMapper propertyMapper;
 
     @Transactional(readOnly = true)
     public List<PropertyResponse> recommendForUser(String email) {
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        User user = userRepository.getByEmail(email);
         Set<UUID> exclude = new HashSet<>();
         Preferences preferences = collectPreferences(user, exclude);
         bookingRepository.findByStudent_IdOrderByCreatedAtDesc(user.getId())
@@ -65,7 +64,7 @@ public class RecommendationService {
                 .sorted(Comparator.comparingDouble(Match::score).reversed())
                 .limit(RESULTS)
                 .toList();
-        List<PropertyResponse> responses = propertyService.toResponses(best.stream().map(Match::property).toList(), null);
+        List<PropertyResponse> responses = propertyMapper.toResponses(best.stream().map(Match::property).toList(), null);
         for (int i = 0; i < best.size(); i++) {
             responses.get(i).setRecommendationReason(best.get(i).reason());
         }
@@ -104,7 +103,7 @@ public class RecommendationService {
                 .orElseThrow(() -> new ResourceNotFoundException("Property not found"));
         Preferences prefs = new Preferences();
         prefs.addListing(source, SAVED_WEIGHT);
-        return propertyService.toResponses(propertyRepository.findAll(
+        return propertyMapper.toResponses(propertyRepository.findAll(
                         Specification.where(PropertySpecification.activeAvailable())
                                 .and(PropertySpecification.cityContains(source.getCity()))
                                 .and((root, query, cb) -> cb.notEqual(root.get("id"), propertyId)),

@@ -14,6 +14,7 @@ import jakarta.persistence.criteria.Subquery;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -66,6 +67,12 @@ public final class PropertySpecification {
         return (root, query, cb) -> cb.and(
                 cb.between(root.get("latitude"), south, north),
                 cb.between(root.get("longitude"), west, east));
+    }
+
+    public static Specification<Property> listedBetween(LocalDateTime after, LocalDateTime until) {
+        return (root, query, cb) -> cb.and(
+                cb.greaterThan(root.get("createdAt"), after),
+                cb.lessThanOrEqualTo(root.get("createdAt"), until));
     }
 
     /** Within a distance of a college, calculated by the database (haversine formula) so paging works there too. */
