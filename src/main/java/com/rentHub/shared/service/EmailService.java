@@ -19,11 +19,18 @@ public class EmailService {
     @Value("${spring.mail.username:}")
     private String fromEmail;
 
+    @Value("${app.mail.log-reset-links:false}")
+    private boolean logResetLinks;
+
     @Async
     public void sendPasswordResetEmail(String toEmail, String resetToken, String frontendUrl) {
         String link = frontendUrl + "/reset-password?token=" + resetToken;
         if (!isMailConfigured()) {
-            log.info("Mail is not configured. Password reset link for local testing: {}", link);
+            if (logResetLinks) {
+                log.info("Mail is not configured. Password reset link for local testing: {}", link);
+            } else {
+                log.warn("A password reset was requested, but mail is not configured");
+            }
             return;
         }
         send(toEmail, "RentHub - Password Reset Request",

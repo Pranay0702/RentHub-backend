@@ -1,5 +1,6 @@
 package com.rentHub.messaging.dto;
 
+import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
@@ -10,7 +11,9 @@ public class SendMessageRequest {
     /** Optional: the listing the message is about. */
     private UUID propertyId;
     @NotNull private UUID receiverId;
+    @Size(max = 2000)
     private String content;
+    @Size(max = 2000)
     private String message;
 
     public String resolvedText() {

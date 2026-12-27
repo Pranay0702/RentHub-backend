@@ -43,10 +43,10 @@ public class UserController {
     }
 
     @PutMapping("/api/profile/password")
-    public ResponseEntity<ApiResponse<Void>> changePassword(
+    public ResponseEntity<ApiResponse<Map<String, String>>> changePassword(
             @AuthenticationPrincipal UserDetails principal, @Valid @RequestBody ChangePasswordRequest request) {
-        userService.changePassword(principal.getUsername(), request);
-        return ResponseEntity.ok(ApiResponse.success("Password changed successfully", null));
+        return ResponseEntity.ok(ApiResponse.success("Password changed successfully",
+                Map.of("token", userService.changePassword(principal.getUsername(), request))));
     }
 
     @PostMapping(value = "/api/profile/picture", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

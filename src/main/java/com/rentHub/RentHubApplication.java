@@ -1,5 +1,6 @@
 package com.rentHub;
 
+import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.data.web.config.EnableSpringDataWebSupport;
@@ -12,6 +13,7 @@ import static org.springframework.data.web.config.EnableSpringDataWebSupport.Pag
 @EnableSpringDataWebSupport(pageSerializationMode = VIA_DTO)
 @EnableScheduling
 @EnableAsync
+@EnableCaching
 public class RentHubApplication {
     public static void main(String[] args) {
         SpringApplication.run(RentHubApplication.class, args);

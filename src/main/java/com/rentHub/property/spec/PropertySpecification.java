@@ -1,5 +1,9 @@
 package com.rentHub.property.spec;
 
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.Expression;
+import com.rentHub.shared.util.GeoUtils;
+import com.rentHub.college.entity.College;
 import com.rentHub.property.entity.Amenity;
 import com.rentHub.property.entity.Property;
 import com.rentHub.shared.exception.BadRequestException;
@@ -62,6 +66,26 @@ public final class PropertySpecification {
         return (root, query, cb) -> cb.and(
                 cb.between(root.get("latitude"), south, north),
                 cb.between(root.get("longitude"), west, east));
+    }
+
+    /** Within a distance of a college, calculated by the database (haversine formula) so paging works there too. */
+    public static Specification<Property> near(College college, double radiusKm) {
+        double lat = Math.toRadians(college.getLatitude().doubleValue());
+        double lon = Math.toRadians(college.getLongitude().doubleValue());
+        double limit = Math.pow(Math.sin(Math.min(radiusKm / (2 * GeoUtils.EARTH_RADIUS_KM), Math.PI / 2)), 2);
+        return (root, query, cb) -> {
+            Expression<Double> pLat = cb.function("radians", Double.class, root.get("latitude").as(Double.class));
+            Expression<Double> pLon = cb.function("radians", Double.class, root.get("longitude").as(Double.class));
+            Expression<Double> latPart = halfSineSquared(cb, cb.diff(pLat, lat));
+            Expression<Double> lonPart = halfSineSquared(cb, cb.diff(pLon, lon));
+            Expression<Double> scale = cb.prod(cb.function("cos", Double.class, pLat), Math.cos(lat));
+            return cb.lessThanOrEqualTo(cb.sum(latPart, cb.prod(scale, lonPart)), limit);
+        };
+    }
+
+    private static Expression<Double> halfSineSquared(CriteriaBuilder cb, Expression<Double> angle) {
+        Expression<Double> sine = cb.function("sin", Double.class, cb.prod(angle, 0.5));
+        return cb.prod(sine, sine);
     }
 
     public static Specification<Property> rentBetween(BigDecimal min, BigDecimal max) {
