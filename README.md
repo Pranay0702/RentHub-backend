@@ -2,7 +2,13 @@
 
 REST API for RentHub, a rental platform for students in Nepal. Students find rooms, flats and hostels near their college, book them, sign the lease and pay rent online. Landlords manage listings and tenants, and administrators verify users and moderate content.
 
-The web app is in a separate repository: [Renthub-frontend](https://github.com/Pranay0702/Renthub-frontend).
+| Looking for | Go to |
+|---|---|
+| Web app and screenshots | [Renthub-frontend](https://github.com/Pranay0702/Renthub-frontend) |
+| Requirements | [docs/SRS.md](docs/SRS.md) |
+| Diagrams | [Architecture](#architecture), [database](#database), [how it works](#how-it-works) |
+| Charts | [Project in numbers](#project-in-numbers), [timeline](#timeline) |
+| Setup | [Getting started](#getting-started) |
 
 ## Features
 
@@ -14,6 +20,398 @@ The web app is in a separate repository: [Renthub-frontend](https://github.com/P
 - **Leases:** generated agreement, signatures from both sides, PDF download
 - **Verification:** identity documents in private storage, reviewed by an admin
 - **More:** messaging, notifications, reviews, reports, favourites, roommate matching, recommendations and analytics
+
+## Architecture
+
+```mermaid
+flowchart TB
+    B["Web browser<br/>React 19 app"]
+    subgraph API["RentHub API, Spring Boot 3.3"]
+        F["Security<br/>JWT, roles, login rate limit"]
+        C["Controllers<br/>REST endpoints"]
+        V["Services<br/>business rules"]
+        P["Repositories<br/>Spring Data JPA"]
+        J["Hourly jobs<br/>rent reminders, ending tenancies"]
+        F --> C --> V --> P
+        J --> V
+    end
+    D[("PostgreSQL<br/>Flyway migrations")]
+    U["uploads<br/>listing photos and tours"]
+    X["private-uploads<br/>identity documents and leases"]
+    E["eSewa<br/>payment check"]
+    M["Mail server<br/>password reset"]
+    B -->|"JSON over HTTP"| F
+    P --> D
+    V --> U
+    V --> X
+    V --> E
+    V --> M
+```
+
+### Data flow
+
+```mermaid
+flowchart LR
+    S([Student])
+    L([Landlord])
+    A([Administrator])
+    P1(("1<br/>Accounts"))
+    P2(("2<br/>Listings<br/>and search"))
+    P3(("3<br/>Bookings<br/>and leases"))
+    P4(("4<br/>Rent"))
+    P5(("5<br/>Moderation"))
+    D1[("Users")]
+    D2[("Properties")]
+    D3[("Bookings")]
+    D4[("Payments")]
+    S -->|"details"| P1
+    L -->|"details, document"| P1
+    P1 <--> D1
+    L -->|"listing, media"| P2
+    P2 -->|"results"| S
+    P2 <--> D2
+    S -->|"request"| P3
+    L -->|"decision"| P3
+    P3 <--> D3
+    S -->|"payment"| P4
+    L -->|"cash confirmation"| P4
+    D3 --> P4
+    P4 <--> D4
+    A -->|"decision"| P5
+    P5 --> D1
+    P5 --> D2
+```
+
+## Database
+
+There are 26 tables, shown here in four groups. Only the main columns are listed.
+
+### People
+
+```mermaid
+erDiagram
+    users ||--o| student_profiles : has
+    users ||--o| landlord_profiles : has
+    users ||--o{ verification_requests : submits
+    users ||--o| roommate_profiles : has
+    users {
+        uuid id PK
+        varchar full_name
+        varchar email
+        text password_hash
+        user_role role
+        boolean is_verified
+        boolean is_active
+    }
+    verification_requests {
+        uuid id PK
+        uuid user_id FK
+        varchar document_type
+        verification_status status
+        uuid reviewed_by FK
+    }
+    roommate_profiles {
+        uuid id PK
+        uuid user_id FK
+        numeric budget_min
+        numeric budget_max
+        varchar preferred_city
+    }
+```
+
+### Listings
+
+```mermaid
+erDiagram
+    users ||--o{ properties : lists
+    properties ||--o{ property_images : has
+    properties ||--o{ property_videos : has
+    properties ||--o{ property_360_tours : has
+    properties ||--o{ property_rooms : has
+    properties ||--o{ availability_slots : has
+    properties ||--o{ property_amenity_mapping : has
+    amenities ||--o{ property_amenity_mapping : "used in"
+    properties {
+        uuid id PK
+        uuid landlord_id FK
+        varchar title
+        property_type property_type
+        numeric rent_amount
+        varchar city
+        numeric latitude
+        numeric longitude
+        integer bedrooms
+        availability_status availability_status
+    }
+    property_rooms {
+        uuid id PK
+        uuid property_id FK
+        varchar room_label
+        numeric rent_amount
+        availability_status availability_status
+    }
+```
+
+### Bookings, leases and rent
+
+```mermaid
+erDiagram
+    users ||--o{ bookings : requests
+    properties ||--o{ bookings : receives
+    property_rooms |o--o{ bookings : "booked in"
+    bookings ||--o{ payments : "paid by"
+    bookings ||--o| lease_agreements : has
+    bookings ||--o| tenancy_notices : has
+    bookings {
+        uuid id PK
+        uuid property_id FK
+        uuid room_id FK
+        uuid student_id FK
+        booking_status booking_status
+        date move_in_date
+        integer duration_months
+        date lease_end_date
+        numeric booking_amount
+    }
+    payments {
+        uuid id PK
+        uuid booking_id FK
+        uuid payer_id FK
+        integer month_number
+        numeric amount
+        varchar payment_method
+        payment_status payment_status
+        varchar transaction_reference
+    }
+    lease_agreements {
+        uuid id PK
+        uuid booking_id FK
+        text terms
+        timestamp student_signed_at
+        timestamp landlord_signed_at
+    }
+    tenancy_notices {
+        uuid id PK
+        uuid booking_id FK
+        integer notice_days
+        date vacate_date
+        varchar status
+    }
+```
+
+### Communication and activity
+
+```mermaid
+erDiagram
+    users ||--o{ conversations : joins
+    properties |o--o{ conversations : about
+    conversations ||--o{ messages : contains
+    users ||--o{ notifications : receives
+    users ||--o{ favorites : saves
+    properties ||--o{ favorites : "saved in"
+    users ||--o{ reviews : writes
+    properties ||--o{ reviews : receives
+    users ||--o{ reports : files
+    properties ||--o{ reports : receives
+    users |o--o{ property_views : makes
+    properties ||--o{ property_views : receives
+    users ||--o{ search_history : makes
+    conversations {
+        uuid id PK
+        uuid student_id FK
+        uuid landlord_id FK
+        uuid property_id FK
+    }
+    messages {
+        uuid id PK
+        uuid conversation_id FK
+        uuid sender_id FK
+        text message
+        boolean is_read
+    }
+    reviews {
+        uuid id PK
+        uuid property_id FK
+        uuid reviewer_id FK
+        integer rating
+        text comment
+    }
+```
+
+The last table, `colleges`, stores the college locations used for distance search and has no foreign keys.
+
+## How it works
+
+### Login
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant W as Web app
+    participant A as API
+    participant D as Database
+    U->>W: Email and password
+    W->>A: POST /api/auth/login
+    A->>D: Find user
+    D-->>A: User and password hash
+    A->>A: Check password with BCrypt
+    alt Correct
+        A-->>W: JWT, valid for 24 hours
+        W->>A: Next requests carry the JWT
+    else Wrong or suspended
+        A-->>W: Error message
+    end
+```
+
+### Search
+
+```mermaid
+sequenceDiagram
+    actor S as Student
+    participant W as Web app
+    participant A as API
+    participant D as Database
+    S->>W: Change a filter or move the map
+    W->>A: GET /api/properties with filters and map area
+    A->>D: Query active listings
+    D-->>A: One page of listings
+    A-->>W: Listings with photos and rent
+    W-->>S: Cards and price pins
+```
+
+### Booking
+
+```mermaid
+sequenceDiagram
+    actor S as Student
+    participant A as API
+    participant D as Database
+    actor L as Landlord
+    S->>A: POST /api/bookings
+    A->>D: Check availability and save as pending
+    A-->>L: Notification
+    L->>A: PATCH /api/bookings/{id}/status
+    A->>D: Lock the property and check again
+    alt Approved
+        A->>D: Confirm booking and mark room as taken
+    else Rejected
+        A->>D: Reject booking
+    end
+    A-->>S: Notification
+```
+
+The states a booking goes through:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Pending: student sends request
+    Pending --> Confirmed: landlord approves
+    Pending --> Rejected: landlord rejects
+    Pending --> Cancelled: student cancels
+    Confirmed --> Cancelled: student cancels
+    Confirmed --> Completed: vacate date or lease end
+    Rejected --> [*]
+    Cancelled --> [*]
+    Completed --> [*]
+```
+
+### Monthly rent with eSewa
+
+```mermaid
+sequenceDiagram
+    actor S as Student
+    participant W as Web app
+    participant A as API
+    participant E as eSewa
+    S->>W: Pay this month
+    W->>A: POST /api/payments/initiate
+    A-->>W: Signed payment form
+    W->>E: Send the form
+    S->>E: Approve the payment
+    E-->>W: Return with signed result
+    W->>A: POST /api/payments/esewa/verify
+    A->>A: Check the signature
+    A->>E: Ask for the payment status
+    E-->>A: Complete
+    A->>A: Mark the month as paid
+    A-->>W: Payment successful
+```
+
+The API never trusts the browser alone. A month is marked as paid only after eSewa confirms it.
+
+### Messages
+
+```mermaid
+sequenceDiagram
+    actor S as Student
+    participant A as API
+    participant D as Database
+    actor L as Landlord
+    S->>A: POST /api/messages
+    A->>D: Find or create the conversation, save the message
+    A->>D: Create a notification
+    L->>A: Open the conversation
+    A->>D: Load messages
+    A-->>L: Messages
+    L->>A: Mark as read
+```
+
+### Identity verification
+
+```mermaid
+flowchart LR
+    A[User uploads a document] --> B[Saved in private storage]
+    B --> C{Administrator review}
+    C -->|Approve| D[User is verified]
+    C -->|Reject| E[User sees the reason]
+    E --> A
+```
+
+## Project in numbers
+
+### API endpoints by module
+
+```mermaid
+%%{init: {"themeVariables": {"xyChart": {"plotColorPalette": "#0f766e"}}}}%%
+xychart-beta horizontal
+    title "102 API endpoints"
+    x-axis [Property, Auth, Admin, Booking, Messaging, Notification, Payment, Favourite, Lease, Roommate, Analytics, College, Recommendation, Review, Report]
+    y-axis "Endpoints" 0 --> 20
+    bar [20, 17, 14, 10, 6, 6, 6, 5, 4, 4, 3, 2, 2, 2, 1]
+```
+
+### Unit tests by area
+
+```mermaid
+%%{init: {"theme": "base", "themeVariables": {"pie1": "#5eead4", "pie2": "#fdba74", "pie3": "#93c5fd", "pie4": "#c4b5fd", "pie5": "#fda4af", "pie6": "#d1d5db"}}}%%
+pie showData
+    title 44 unit tests
+    "Bookings" : 13
+    "eSewa" : 10
+    "Payments" : 9
+    "Accounts" : 7
+    "File storage" : 4
+    "Application start" : 1
+```
+
+## Timeline
+
+```mermaid
+gantt
+    title RentHub development
+    dateFormat YYYY-MM-DD
+    axisFormat %b %Y
+    section Planning
+    Initiation and planning          :2025-11-09, 2025-12-03
+    Requirements and system design   :2025-11-30, 2025-12-30
+    section Development
+    Sprint 1, backend and accounts   :2026-01-01, 2026-01-26
+    Sprint 2, listings               :2026-01-26, 2026-02-16
+    Sprint 3, bookings and dashboards :2026-02-16, 2026-03-08
+    Sprint 4, messaging and interface :2026-03-08, 2026-03-27
+    section Testing
+    Testing                          :2026-03-22, 2026-04-06
+```
 
 ## Built with
 
